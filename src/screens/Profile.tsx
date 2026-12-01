@@ -3,7 +3,7 @@ import { useApp } from '../ctx';
 import { DATA, type Bag, type LogEntry, type Profile, type Session, type SessionItem } from '../engine';
 import { IconBack, Mark } from '../icons';
 import { migrateProfile, migrateState } from '../migrate';
-import { csvEscape } from '../plan';
+import { csvEscape, levelFromXp, totalXp, trainedDays } from '../plan';
 import { blankProfile, download, newId, today as todayDate } from '../today';
 
 const conv = (w: number, to: 'lb' | 'kg') => +(to === 'kg' ? w / 2.20462 : w * 2.20462).toFixed(1);
@@ -36,24 +36,36 @@ export function Onboarding({ onSave }: { onSave: (p: Profile) => void }) {
 }
 
 export function Profile() {
-  const { profile, setProfile, route, go, toast } = useApp();
+  const { profile, setProfile, state, route, go, toast } = useApp();
   const section = route.name === 'profile' ? route.section : undefined;
   if (section === 'training') return <Training />;
   if (section === 'gear') return <Gear />;
   if (section === 'data') return <DataPort />;
   const initial = (profile.name || 'Y').slice(0, 1).toUpperCase();
+  const lvl = levelFromXp(totalXp(state));
+  const week = trainedDays(state, todayDate());
   return (
     <div>
       <div className="top"><h1>Profile</h1></div>
-      <div className="card row">
-        <div style={{ width: 56, height: 56, borderRadius: 28, background: '#d6ff3c', color: '#111', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 22 }}>{initial}</div>
-        <div>
-          <b>{profile.name || 'Add your name'}</b>
-          <div className="small muted">{profile.bodyweight} {profile.units} · {DATA.programs.find(p => p.id === profile.programId)?.name}</div>
+      <div className="card">
+        <div className="row">
+          <div style={{ width: 64, height: 64, borderRadius: 32, background: '#00d4ff', color: '#041820', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 26 }}>{initial}</div>
+          <div>
+            <b style={{ fontSize: 22 }}>{profile.name || 'Your name'}</b>
+            <div className="small muted">Level {lvl.level} · {profile.bodyweight} {profile.units}</div>
+          </div>
+        </div>
+        <div className="stats" style={{ marginTop: 12 }}>
+          <div className="stat"><span>This week</span><b>{week}/{profile.daysPerWeek}</b></div>
+          <div className="stat"><span>Bags</span><b>{profile.bags.length}</b></div>
+          <div className="stat"><span>Bells</span><b>{profile.kettlebells.length}</b></div>
         </div>
       </div>
-      <button className="item" onClick={() => go({ name: 'profile', section: 'training' })}><b>Training settings</b></button>
-      <button className="item" onClick={() => go({ name: 'profile', section: 'gear' })}><div className="mid"><b>Sandbags and kettlebells</b><div className="small muted">{profile.bags.length} bag{profile.bags.length === 1 ? '' : 's'} · {profile.kettlebells.length} kettlebell{profile.kettlebells.length === 1 ? '' : 's'}</div></div></button>
+      <div className="field">Units
+        <div className="seg">{(['lb', 'kg'] as const).map(u => <button key={u} className={profile.units === u ? 'on' : ''} onClick={() => setProfile(p => p.units === u ? p : { ...p, units: u, bodyweight: conv(p.bodyweight, u), bags: p.bags.map(b => ({ ...b, weight: conv(b.weight, u), minFill: b.minFill != null ? conv(b.minFill, u) : undefined, maxFill: b.maxFill != null ? conv(b.maxFill, u) : undefined, step: b.step ? conv(b.step, u) : b.step })), kettlebells: p.kettlebells.map(k => ({ ...k, weight: conv(k.weight, u) })) })}>{u}</button>)}</div>
+      </div>
+      <button className="item" onClick={() => go({ name: 'profile', section: 'gear' })}><div className="mid"><b>Sandbags and kettlebells</b><div className="small muted">{profile.bags.map(b => b.name).filter(Boolean).join(', ') || 'Add what you own'}</div></div></button>
+      <button className="item" onClick={() => go({ name: 'profile', section: 'training' })}><b>Training</b><span className="small muted">{DATA.programs.find(p => p.id === profile.programId)?.name}</span></button>
       <button className="item" onClick={async () => {
         if (profile.notify) { setProfile(p => ({ ...p, notify: false })); return; }
         if (!('Notification' in window)) { toast({ text: 'This browser does not offer notifications.' }); return; }

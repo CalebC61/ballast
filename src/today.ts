@@ -1,6 +1,18 @@
 import type { AppState, ItemResult, Profile, Readiness, Session, SessionKind } from './engine';
 import type { SetMark } from './plan';
 
+export type RunKind = 'run' | 'jog' | 'ruck' | 'hiit';
+export interface ActiveRun {
+  kind: RunKind;
+  startedAt: number;
+  pausedAcc: number;
+  pauseAt: number | null;
+  meters: number;
+  ruck: number;
+  effort: 'low' | 'moderate' | 'hard';
+  manual: string;
+}
+
 export interface Today {
   session: Session;
   results: Record<string, ItemResult>;

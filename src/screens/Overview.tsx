@@ -20,6 +20,7 @@ export function Overview() {
   const [panel, setPanel] = useState<'root' | 'reps' | 'advanced' | 'add'>('root');
   const [drag, setDrag] = useState<number | null>(null);
   const [q, setQ] = useState('');
+  const [warmOpen, setWarmOpen] = useState(false);
   if (!session) return <div className="empty">No workout yet. <button className="linkish" onClick={() => go({ name: 'train' })}>Back to Train</button></div>;
 
   const rows: { bi: number; ei: number }[] = [];
@@ -54,14 +55,22 @@ export function Overview() {
         <button className="chip" onClick={() => setPanel('add')}>Add</button>
       </div>
       <div className="exlist" style={{ marginTop: 8 }}>
-        {rows.map((r, idx) => {
+        {rows.some(r => session.blocks[r.bi].kind === 'warmup') && (
+          <button className="exrow" onClick={() => setWarmOpen(v => !v)}>
+            <Glyph pattern="squat" size={48} />
+            <div className="mid"><b>Warm-up</b><div className="small muted">{rows.filter(r => session.blocks[r.bi].kind === 'warmup').length} easy moves</div></div>
+            <span className="pill">{warmOpen ? 'Hide' : 'Show'}</span>
+          </button>
+        )}
+        {rows.filter(r => warmOpen || session.blocks[r.bi].kind !== 'warmup').map((r) => {
+          const idx = rows.indexOf(r);
           const ex = session.blocks[r.bi].exercises[r.ei];
           const block = session.blocks[r.bi];
           const pat = exById(DATA, ex.exerciseId)?.pattern;
           const item = session.items.find(i => i.exerciseId === ex.exerciseId);
           const rising = !!item?.reasons.includes('REP_LADDER') || ex.reps.some((n, i) => i > 0 && n > ex.reps[0]);
           return (
-            <div key={`${block.id}-${ex.exerciseId}-${idx}`} className="exrow" data-idx={idx} style={drag === idx ? { outline: '1px solid #d6ff3c' } : undefined}>
+            <div key={`${block.id}-${ex.exerciseId}-${idx}`} className="exrow" data-idx={idx} style={drag === idx ? { outline: '1px solid #00d4ff' } : undefined}>
               <button className="grip" aria-label={`Reorder ${ex.name}`}
                 onPointerDown={e => {
                   let from = idx;

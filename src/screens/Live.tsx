@@ -6,6 +6,7 @@ import {
   defaultMark, findEx, firstWorkKey, historyFor, kcalFor, loadChoices, prescribe, recommendations, removeAt, replaceAt, setExerciseLoad, setKey, setSets, tally, weekday,
   type SetMark,
 } from '../plan';
+import { demoUrl } from '../track';
 import { today as todayDate, type Today } from '../today';
 import { useNow } from '../useNow';
 import { Sheet } from '../ui';
@@ -75,7 +76,7 @@ export function Active() {
                   {block.kind === 'finisher' && <button className="chip" onClick={() => clock.start(block.clock, block.formatName)}>Start timer</button>}
                 </div>
               )}
-              <SwipeRow onOpen={() => open(block, ei)} onReplace={() => { setToday(t => t ? { ...t, openKey: `${block.id}:${ei}` } : t); go({ name: 'replace' }); }} onDelete={() => onDelete(bi, ei, ex.name)}>
+              <SwipeRow kind={block.kind} onOpen={() => open(block, ei)} onReplace={() => { setToday(t => t ? { ...t, openKey: `${block.id}:${ei}` } : t); go({ name: 'replace' }); }} onDelete={() => onDelete(bi, ei, ex.name)}>
                 <Glyph pattern={pat} size={48} />
                 <div className="mid">
                   <b>{ex.name}</b>
@@ -107,7 +108,7 @@ export function Active() {
   );
 }
 
-function SwipeRow({ onOpen, onReplace, onDelete, children }: { onOpen: () => void; onReplace: () => void; onDelete: () => void; children: ReactNode }) {
+function SwipeRow({ kind, onOpen, onReplace, onDelete, children }: { kind?: string; onOpen: () => void; onReplace: () => void; onDelete: () => void; children: ReactNode }) {
   const [dx, setDx] = useState(0);
   const dxRef = useRef(0);
   const start = useRef<{ x: number; y: number; axis?: 'x' | 'y' } | null>(null);
@@ -115,7 +116,7 @@ function SwipeRow({ onOpen, onReplace, onDelete, children }: { onOpen: () => voi
   return (
     <div className="swipe">
       <div className="under"><span className="go">Replace</span><span className="no">Delete</span></div>
-      <div className="face" style={{ transform: `translateX(${dx}px)` }}
+      <div className="face" data-kind={kind} style={{ transform: `translateX(${dx}px)` }}
         onPointerDown={e => { start.current = { x: e.clientX, y: e.clientY }; moved.current = false; e.currentTarget.setPointerCapture(e.pointerId); }}
         onPointerMove={e => {
           if (!start.current) return;
@@ -183,11 +184,12 @@ export function Logging() {
   function logNext() {
     if (nextIdx < 0) { back(); return; }
     const k = setKey(block!.id, ei, nextIdx);
+    const warm = block!.kind === 'warmup';
     const rest = block!.restSec ?? profile.restAccessory ?? 90;
     setToday(t => {
       if (!t || !ex) return t;
       const prev = readMark(t, ex, block!.id, ei, nextIdx);
-      return { ...t, startedAt: t.startedAt ?? Date.now(), marks: { ...t.marks, [k]: { ...prev, logged: true } }, restUntil: Date.now() + rest * 1000, restFor: ex.name };
+      return { ...t, startedAt: t.startedAt ?? Date.now(), marks: { ...t.marks, [k]: { ...prev, logged: true } }, restUntil: warm ? t.restUntil : Date.now() + rest * 1000, restFor: warm ? t.restFor : ex.name };
     });
   }
   function shiftRest(delta: number) {
@@ -234,20 +236,8 @@ export function Logging() {
         })}
         <button className="addset" onClick={() => setToday(t => t ? { ...t, session: setSets(t.session, bi, ei, ex.sets + 1) } : t)}>+ Add set</button>
       </div>
-      <div className="field" style={{ marginTop: 14 }}>How did that feel?
-        <div className="seg">
-          {(['easy', 'right', 'hard'] as const).map(r => (
-            <button key={r} className={today.results[ex.exerciseId]?.rating === r ? 'on' : ''} onClick={() => setToday(t => {
-              if (!t) return t;
-              const item = t.session.items.find(i => i.exerciseId === ex.exerciseId);
-              const prev = t.results[ex.exerciseId] ?? { exerciseId: ex.exerciseId, ladder: item?.ladder ?? lib?.ladder ?? '', repsDone: [] };
-              return { ...t, results: { ...t.results, [ex.exerciseId]: { ...prev, rating: r } } };
-            })}>{r[0].toUpperCase() + r.slice(1)}</button>
-          ))}
-        </div>
-      </div>
       <p id="form" className="note">{ex.cue}</p>
-      {lib && <p className="small"><a className="neon" href={`https://www.youtube.com/results?search_query=${encodeURIComponent(lib.demoSearch)}`} target="_blank" rel="noreferrer">Find a demo</a></p>}
+      {lib && <p className="small"><a className="neon" href={demoUrl(lib)} target="_blank" rel="noreferrer">Watch demo</a></p>}
       <label className="field">Notes
         <textarea value={today.notes?.[ex.exerciseId] ?? ''} onChange={e => setToday(t => t ? { ...t, notes: { ...t.notes, [ex.exerciseId]: e.target.value } } : t)} placeholder="Anything to remember" />
       </label>

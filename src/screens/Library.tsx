@@ -3,6 +3,7 @@ import { useApp } from '../ctx';
 import { DATA, exById } from '../engine';
 import { Glyph, IconBack, IconHeart, IconSearch } from '../icons';
 import { historyFor, sessionFromPicks } from '../plan';
+import { demoUrl } from '../track';
 import { newId, today as todayDate } from '../today';
 import { Sheet } from '../ui';
 
@@ -76,11 +77,14 @@ function ExRow({ id, onOpen, badge }: { id: string; onOpen: () => void; badge?: 
   if (!e) return null;
   const last = historyFor(state, id)[0];
   return (
-    <button className="item" onClick={onOpen}>
-      <Glyph pattern={e.pattern} size={44} />
-      <div className="mid"><b>{e.name}</b><div className="small muted">{e.pattern}{badge ? ` · ${badge}` : ''}</div></div>
-      {last?.weight ? <span className="score">{last.weight} {profile.units}</span> : <span className="muted">L{e.level}</span>}
-    </button>
+    <div className="librow">
+      <button className="item" onClick={onOpen}>
+        <Glyph pattern={e.pattern} size={44} />
+        <div className="mid"><b>{e.name}</b><div className="small muted">{e.pattern}{badge ? ` · ${badge}` : ''}</div></div>
+        {last?.weight ? <span className="score">{last.weight} {profile.units}</span> : <span className="muted">L{e.level}</span>}
+      </button>
+      <a className="demo" href={demoUrl(e)} target="_blank" rel="noreferrer">Watch demo</a>
+    </div>
   );
 }
 
@@ -104,7 +108,7 @@ export function ExerciseDetail() {
       <div className="pills">
         <button onClick={() => setPanel('form')}>Form</button>
         <button onClick={() => setPanel('history')}>History</button>
-        <a className="chip" style={{ textDecoration: 'none' }} href={`https://www.youtube.com/results?search_query=${encodeURIComponent(e.demoSearch)}`} target="_blank" rel="noreferrer">Find a demo</a>
+        <a className="chip" style={{ textDecoration: 'none' }} href={demoUrl(e)} target="_blank" rel="noreferrer">Watch demo</a>
       </div>
       {panel === 'form' && (
         <div className="card">

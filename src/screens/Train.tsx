@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useApp } from '../ctx';
-import { DATA, buildSession, exById, type Readiness, type Session, type SessionKind } from '../engine';
+import { DATA, buildSession, clockFor, exById, type Readiness, type Session, type SessionKind } from '../engine';
 import { Glyph, IconGear, Mark, Ring } from '../icons';
 import { countWork, muscleLine, readinessScore, trainedDays } from '../plan';
-import { today as todayDate } from '../today';
+import { today as todayDate, type RunKind } from '../today';
 import { Sheet } from '../ui';
 
 function safeSession(fn: () => Session): Session | null {
@@ -11,7 +11,8 @@ function safeSession(fn: () => Session): Session | null {
 }
 
 export function Train() {
-  const { profile, state, today, setToday, go, route } = useApp();
+  const { profile, state, today, setToday, run, setRun, go, route, clock } = useApp();
+  const [genOpen, setGenOpen] = useState(false);
   const date = todayDate();
   const [feel, setFeel] = useState<Readiness>('normal');
   const [mins, setMins] = useState(profile.sessionMinutes);
@@ -45,6 +46,14 @@ export function Train() {
     go(resume && session === today?.session ? { name: 'active' } : { name: 'overview' });
   }
 
+  function begin(kind: RunKind) {
+    if (run) { go({ name: 'cardio' }); return; }
+    const ruck = profile.bags.find(b => b.weight > 0)?.weight ?? 0;
+    setRun({ kind, startedAt: Date.now(), pausedAcc: 0, pauseAt: null, meters: 0, ruck, effort: 'moderate', manual: '' });
+    if (kind === 'hiit') clock.start(clockFor('tabata', 4), 'Tabata');
+    go({ name: 'cardio' });
+  }
+
   function generate() {
     const session = safeSession(() => buildSession(DATA, profile, state, { date, readiness: feel, minutes: Math.max(15, mins || profile.sessionMinutes), kind }));
     if (!session) return;
@@ -68,7 +77,7 @@ export function Train() {
       {!hero && <div className="card"><p>Add a body weight and at least one sandbag in Profile, then Ballast can build a session.</p><button className="primary" onClick={() => go({ name: 'profile' })}>Open profile</button></div>}
       {hero && (
         <div className="carousel">
-          {(resume ? [hero] : options).map(s => {
+          {[hero].map(s => {
             const anchor = s.items.find(i => i.anchor) ?? s.items[0];
             const pat = anchor ? exById(DATA, anchor.exerciseId)?.pattern : 'squat';
             const work = countWork(s);
@@ -103,14 +112,17 @@ export function Train() {
       })}
       <button className="fab" data-testid="fab-add" aria-label="Add workout" onClick={() => go({ name: 'train', sheet: true })}>+</button>
       {route.name === 'train' && route.sheet && (
-        <Sheet title="Add" onClose={() => go({ name: 'train' })}>
-          <button className="item" onClick={() => { /* stay in sheet, reveal generate */ document.getElementById('gen')?.scrollIntoView(); }}>
-            <Glyph pattern="complex" size={44} /><div><b>Generate</b><div className="small muted">Build from your program, bags and how you feel</div></div>
-          </button>
-          <button className="item" onClick={() => go({ name: 'cardio' })}><Glyph pattern="locomotion" size={44} /><div><b>Cardio, run or ruck</b><div className="small muted">Time, distance and pace. Ruck weight if you are carrying.</div></div></button>
-          <button className="item" onClick={() => go({ name: 'manual' })}><Glyph pattern="carry" size={44} /><div><b>Manual</b><div className="small muted">Pick the moves yourself</div></div></button>
+        <Sheet title={genOpen ? 'Generate' : 'Add'} onClose={() => { setGenOpen(false); go({ name: 'train' }); }}>
+          {!genOpen ? (
+            <>
+              <button className="item" onClick={() => setGenOpen(true)}><b>Generate</b></button>
+              <button className="item" onClick={() => begin('run')}><b>Run</b></button>
+              <button className="item" onClick={() => begin('ruck')}><b>Ruck</b></button>
+              <button className="item" onClick={() => begin('hiit')}><b>Intervals</b></button>
+              <button className="item" onClick={() => go({ name: 'manual' })}><b>Build</b></button>
+            </>
+          ) : (
           <div id="gen">
-            <h3>Generate</h3>
             <div className="field">How do you feel?
               <div className="seg">{(['fresh', 'normal', 'beat'] as const).map(f => <button key={f} className={feel === f ? 'on' : ''} onClick={() => setFeel(f)}>{f === 'beat' ? 'Beat up' : f[0].toUpperCase() + f.slice(1)}</button>)}</div>
             </div>
@@ -118,6 +130,7 @@ export function Train() {
             <div className="seg">{(['full', 'wod'] as const).map(k => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k === 'full' ? 'Full session' : 'Conditioning'}</button>)}</div>
             <button className="primary" style={{ marginTop: 12 }} onClick={generate}>Build workout</button>
           </div>
+          )}
         </Sheet>
       )}
     </div>

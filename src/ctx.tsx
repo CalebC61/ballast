@@ -2,7 +2,7 @@ import { createContext, useContext, type Dispatch, type ReactNode, type SetState
 import type { AppState, Profile } from './engine';
 import type { Clock } from './useClock';
 import type { Screen } from './route';
-import type { Today } from './today';
+import type { ActiveRun, Today } from './today';
 
 export interface Toast { text: string; undo?: () => void }
 export interface AppCtx {
@@ -12,6 +12,8 @@ export interface AppCtx {
   setState: Dispatch<SetStateAction<AppState>>;
   today: Today | null;
   setToday: Dispatch<SetStateAction<Today | null>>;
+  run: ActiveRun | null;
+  setRun: Dispatch<SetStateAction<ActiveRun | null>>;
   route: Screen;
   go: (s: Screen) => void;
   back: () => void;

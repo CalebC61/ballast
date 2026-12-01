@@ -13,13 +13,17 @@ export function adapt(d: Data, p: Profile, st: AppState, s: Session, results: It
     const cur = next.patterns[lad.id] ?? { rung: Math.max(0, lad.rungs.indexOf(ex.id)), reps: item.reps, missStreak: 0 };
     cur.rung = Math.max(0, lad.rungs.indexOf(ex.id)); cur.weight = item.load?.weight; cur.lastEli = item.eli;
     if (s.deload) { next.patterns[lad.id] = cur; continue; } // deloads excluded from progression math
-    const rating = res.rating ?? 'hard'; // unrated counts as Hard
-    const target = item.reps; const done = res.repsDone.length ? res.repsDone : target;
-    const missed = done.some((x, i) => x < (target[i] ?? 0));
+    const rating = res.rating ?? 'right'; // unrated is neutral
+    const target = item.reps; const logged = res.repsDone ?? [];
+    const complete = target.length > 0 && logged.length >= target.length;
+    const done = complete ? logged : logged;
+    const missed = !complete || done.some((x, i) => x < (target[i] ?? 0));
     cur.missStreak = missed ? cur.missStreak + 1 : 0;
     if (res.pain) {
       cur.rung = Math.max(0, cur.rung - 1); cur.reps = target.map((_, i) => Math.max(lo, lo + 2 - i)); cur.missStreak = 0;
       next.paused[ex.id] = addDays(s.date, d.engine.painExcludeDays);
+    } else if (!complete) {
+      if (cur.missStreak >= 2) { cur.rung = Math.max(0, cur.rung - 1); cur.missStreak = 0; cur.reps = target.map(() => lo); }
     } else if (cur.missStreak >= 2) {
       cur.rung = Math.max(0, cur.rung - 1); cur.missStreak = 0; cur.reps = target.map(() => lo);
     } else if (rating === 'easy') {

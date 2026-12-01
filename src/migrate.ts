@@ -1,5 +1,5 @@
-import type { AppState, Profile } from './engine';
-import { blankProfile, type Today } from './today';
+import type { AppState, Profile, Session, WorkoutBlock } from './engine';
+import { blankProfile, type ActiveRun, type Today } from './today';
 
 /** Upgrade saved phone data in place. Draft workouts that predate blocks are dropped. History is kept. */
 export function migrateProfile(raw: unknown): Profile | null {
@@ -36,9 +36,31 @@ export function migrateState(raw: unknown): AppState {
   };
 }
 
+function blocksFromItems(session: Session): WorkoutBlock[] {
+  return (session.items ?? []).map((it, i) => ({
+    id: `kept${i + 1}`, kind: 'main' as const, title: it.name, formatId: 'strength', formatName: 'Straight sets',
+    summary: `${it.sets} sets`, howTo: ['Finish the sets you still have, then save.'],
+    clock: { mode: 'rest' as const, minutes: 1.5 }, restSec: 90, rounds: it.sets,
+    exercises: [{ exerciseId: it.exerciseId, name: it.name, sets: it.sets, reps: [...(it.reps ?? [])], dose: it.dose, amount: it.amount, load: it.load, cue: '', itemIdx: i }],
+  }));
+}
+
 export function migrateToday(raw: unknown): Today | null {
   if (!raw || typeof raw !== 'object') return null;
   const t = raw as Today;
-  if (!t.session || !Array.isArray(t.session.blocks) || !t.session.blocks.length) return null;
-  return { ...t, results: t.results ?? {}, extraExclude: t.extraExclude ?? [], marks: t.marks ?? {} };
+  if (!t.session) return null;
+  const blocks = Array.isArray(t.session.blocks) && t.session.blocks.length ? t.session.blocks : blocksFromItems(t.session);
+  if (!blocks.length) return null;
+  return { ...t, session: { ...t.session, blocks }, results: t.results ?? {}, extraExclude: t.extraExclude ?? [], marks: t.marks ?? {} };
+}
+
+export function migrateRun(raw: unknown): ActiveRun | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Partial<ActiveRun>;
+  if (r.kind !== 'run' && r.kind !== 'jog' && r.kind !== 'ruck' && r.kind !== 'hiit') return null;
+  if (typeof r.startedAt !== 'number') return null;
+  return {
+    kind: r.kind, startedAt: r.startedAt, pausedAcc: r.pausedAcc ?? 0, pauseAt: r.pauseAt ?? null,
+    meters: r.meters ?? 0, ruck: r.ruck ?? 0, effort: r.effort === 'low' || r.effort === 'hard' ? r.effort : 'moderate', manual: r.manual ?? '',
+  };
 }

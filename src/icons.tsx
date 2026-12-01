@@ -1,7 +1,7 @@
 export function Mark({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="9" fill="#D6FF3C" />
+      <rect width="32" height="32" rx="9" fill="#00D4FF" />
       <rect x="8" y="12" width="16" height="12" rx="5" fill="#111" />
       <path d="M12 12c0-2.4 1.8-4 4-4s4 1.6 4 4" stroke="#111" strokeWidth="2.2" fill="none" />
     </svg>
@@ -34,7 +34,7 @@ export const IconDots = () => (
 export const IconSearch = () => <Ico d="M11 18a7 7 0 1 0-7-7 7 7 0 0 0 7 7zM20 20l-3.5-3.5" />;
 export const IconHeart = ({ on }: { on?: boolean }) => (
   <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden>
-    <path d="M12 20s-7-4.4-7-9a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 4.6-7 9-7 9z" fill={on ? '#D6FF3C' : 'none'} stroke={on ? '#D6FF3C' : 'currentColor'} strokeWidth="1.7" />
+    <path d="M12 20s-7-4.4-7-9a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 4.6-7 9-7 9z" fill={on ? '#00D4FF' : 'none'} stroke={on ? '#00D4FF' : 'currentColor'} strokeWidth="1.7" />
   </svg>
 );
 export const IconCheck = () => (
@@ -62,15 +62,15 @@ export function Glyph({ pattern = 'squat', size = 48 }: { pattern?: string; size
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden className="glyph">
       <rect width="64" height="64" rx="16" fill="#16180f" />
-      <circle cx={pose === 'hinge' ? 30 : 26} cy={pose === 'core' ? 24 : 16} r="4" fill="#D6FF3C" />
+      <circle cx={pose === 'hinge' ? 30 : 26} cy={pose === 'core' ? 24 : 16} r="4" fill="#00D4FF" />
       <path d={body} stroke="#f4f4f4" strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      <path d={bag} fill="#D6FF3C" />
+      <path d={bag} fill="#00D4FF" />
     </svg>
   );
 }
 
 export function BodyFig({ zone }: { zone: string }) {
-  const c = (z: string) => (zone === z || zone === 'full' ? '#D6FF3C' : '#3a3a3e');
+  const c = (z: string) => (zone === z || zone === 'full' ? '#00D4FF' : '#3a3a3e');
   return (
     <svg width="36" height="64" viewBox="0 0 36 64" aria-hidden>
       <circle cx="18" cy="7" r="5" fill={c('shoulders')} />
@@ -93,7 +93,7 @@ export function Ring({ value, size = 54, text }: { value: number; size?: number;
   return (
     <svg width={size} height={size} viewBox="0 0 44 44" aria-hidden>
       <circle cx="22" cy="22" r={r} stroke="#2a2a2e" strokeWidth="3.5" fill="none" />
-      <circle cx="22" cy="22" r={r} stroke="#D6FF3C" strokeWidth="3.5" fill="none" strokeLinecap="round" strokeDasharray={`${dash} ${circ - dash}`} transform="rotate(-90 22 22)" />
+      <circle cx="22" cy="22" r={r} stroke="#00D4FF" strokeWidth="3.5" fill="none" strokeLinecap="round" strokeDasharray={`${dash} ${circ - dash}`} transform="rotate(-90 22 22)" />
       {text && <text x="22" y="23.5" textAnchor="middle" fontSize="8" fill="#fff" fontWeight="700">{text}</text>}
     </svg>
   );

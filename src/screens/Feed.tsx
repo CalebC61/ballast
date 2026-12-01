@@ -11,14 +11,6 @@ export function Feed() {
   return (
     <div>
       <div className="top"><h1>Feed</h1></div>
-      <div className="coming">
-        <b>Friends and groups</b>
-        <p className="note">Coming soon. This feed is only your training, saved on this phone.</p>
-        <div className="row">
-          <button className="ghost disabled" disabled>Add a friend</button>
-          <button className="ghost disabled" disabled>Join a group</button>
-        </div>
-      </div>
       {items.length === 0 && <div className="empty">Finish a workout and it will show up here.</div>}
       {items.map(l => {
         const title = l.title || l.session?.dayName || l.offplan?.type || 'Workout';
@@ -40,7 +32,6 @@ export function Feed() {
               </div>
             )}
             <div className="row">
-              <button className={l.liked ? 'chip on' : 'chip'} onClick={() => setState(s => ({ ...s, log: s.log.map(x => x.id === l.id ? { ...x, liked: !x.liked } : x) }))}>{l.liked ? 'High five' : 'High five'}</button>
               <button className="chip" onClick={() => { setNoteFor(l.id); setDraft(l.note ?? ''); }}>Note</button>
               <button className="chip" onClick={() => go({ name: 'share', id: l.id })}>Share</button>
             </div>

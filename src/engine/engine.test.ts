@@ -93,7 +93,17 @@ describe('progression (adapt)', () => {
     const st = one('hard'); expect(st.patterns[acc.ladder].rung).toBe(rung0);
     expect(st.patterns[acc.ladder].reps.reduce((a, b) => a + b)).toBe(acc.reps.reduce((a, b) => a + b) + 1);
   });
-  it('unrated counts as Hard', () => { expect(one(undefined).patterns[acc.ladder]).toEqual(one('hard').patterns[acc.ladder]); });
+  it('unrated counts as Right', () => {
+    expect(one(undefined).patterns[acc.ladder]).toEqual(one('right').patterns[acc.ladder]);
+    const top = acc.reps.map(() => 99);
+    expect(one(undefined, top).patterns[acc.ladder]).toEqual(one('right', top).patterns[acc.ladder]);
+  });
+  it('missing planned sets do not count as a successful session', () => {
+    const before = acc.reps.reduce((a, b) => a + b);
+    const st = one('easy', [acc.reps[0] ?? 8]);
+    expect(st.patterns[acc.ladder].rung).toBe(rung0);
+    expect(st.patterns[acc.ladder].reps.reduce((a, b) => a + b)).toBe(before);
+  });
   it('Easy: advances one rung', () => { expect(one('easy').patterns[acc.ladder].rung).toBe(Math.min(rung0 + 1, lad.rungs.length - 1)); });
   it('pain: drops a rung and pauses the movement for 14 days', () => {
     const st = one('right', undefined, 'knee'); expect(st.patterns[acc.ladder].rung).toBe(Math.max(0, rung0 - 1));

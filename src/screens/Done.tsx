@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useApp } from '../ctx';
-import { DATA, adapt, type LogEntry } from '../engine';
+import { DATA, adapt, type LogEntry, type Rating } from '../engine';
 import { IconBack, Mark } from '../icons';
 import { hms, kcalFor, resultsFrom, tally, xpFor } from '../plan';
+import { applyOverallEffort, emptySaveNeedsConfirm } from '../track';
 import { newId, today as todayDate } from '../today';
 
 export function Save() {
@@ -14,13 +15,16 @@ export function Save() {
   });
   const [date, setDate] = useState(today?.session.date ?? todayDate());
   const [fav, setFav] = useState(false);
+  const [effort, setEffort] = useState<Rating>('right');
+  const [confirmEmpty, setConfirmEmpty] = useState(false);
   if (!today) return <div className="empty">This workout is already saved. <button className="linkish" onClick={() => go({ name: 'summary' })}>See the summary</button></div>;
   const stats = tally(today.session, today.marks);
   const seconds = mins * 60;
   const kcal = kcalFor(mins, profile.bodyweight, profile.units, 'strength');
 
   function save() {
-    const results = resultsFrom(today!.session, today!.marks ?? {}, today!.results);
+    if (emptySaveNeedsConfirm(stats.logged) && !confirmEmpty) { setConfirmEmpty(true); return; }
+    const results = applyOverallEffort(resultsFrom(today!.session, today!.marks ?? {}, today!.results), effort);
     const xp = xpFor(stats.logged, stats.volume, mins);
     const id = newId();
     const session = { ...today!.session, dayName: name.trim() || 'Workout', date, minutes: Math.max(1, Math.round(seconds / 60)) };
@@ -41,7 +45,10 @@ export function Save() {
 
   return (
     <div>
-      <div className="top"><h1>Save workout</h1></div>
+      <div className="top"><button className="back" aria-label="Back" onClick={() => go({ name: 'active' })}><IconBack /></button><h1>Save workout</h1></div>
+      <div className="field">How hard was it?
+        <div className="seg">{(['easy', 'right', 'hard'] as const).map(r => <button key={r} className={effort === r ? 'on' : ''} onClick={() => setEffort(r)}>{r[0].toUpperCase() + r.slice(1)}</button>)}</div>
+      </div>
       <div className="field">Name<input value={name} onChange={e => setName(e.target.value)} /></div>
       <div className="field">Duration (minutes)<input type="number" value={mins} onChange={e => setMins(Math.max(1, +e.target.value || 1))} /></div>
       <div className="field">Date<input type="date" value={date} onChange={e => setDate(e.target.value)} /></div>
@@ -55,7 +62,8 @@ export function Save() {
         <hr className="sep" />
         <label className="between">Save as favourite<input className="checky" type="checkbox" checked={fav} onChange={e => setFav(e.target.checked)} /></label>
       </div>
-      <button className="primary" data-testid="save-workout" onClick={save}>Save</button>
+      {confirmEmpty && <p className="warn">No sets logged. Saving this won't move your training forward.</p>}
+      <button className="primary" data-testid="save-workout" onClick={save}>{confirmEmpty ? 'Save anyway' : 'Save'}</button>
     </div>
   );
 }
@@ -73,15 +81,26 @@ export function Summary() {
   const xp = entry.xp ?? 0;
 
   async function addPhoto(file: File) {
-    const bmp = await createImageBitmap(file);
-    const scale = Math.min(1, 480 / Math.max(bmp.width, bmp.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(bmp.width * scale);
-    canvas.height = Math.round(bmp.height * scale);
-    canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    const url = canvas.toDataURL('image/jpeg', 0.6);
-    if (url.length > 180000) { toast({ text: 'That photo is too big to keep on this phone.' }); return; }
-    setState(s => ({ ...s, log: s.log.map(l => l.id === entry.id ? { ...l, photo: url } : l) }));
+    try {
+      const bmp = await createImageBitmap(file);
+      let edge = 640;
+      let quality = 0.62;
+      let url = '';
+      for (let i = 0; i < 5; i++) {
+        const scale = Math.min(1, edge / Math.max(bmp.width, bmp.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(bmp.width * scale));
+        canvas.height = Math.max(1, Math.round(bmp.height * scale));
+        canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+        url = canvas.toDataURL('image/jpeg', quality);
+        if (url.length < 90000) break;
+        edge = Math.round(edge * 0.72);
+        quality = Math.max(0.4, quality - 0.08);
+      }
+      setState(s => ({ ...s, log: s.log.map(l => l.id === entry.id ? { ...l, photo: url } : l) }));
+    } catch {
+      toast({ text: 'Storage full. Export your data from Profile.' });
+    }
   }
 
   return (
@@ -125,11 +144,11 @@ export function Share() {
     canvas.width = 1080; canvas.height = 1920;
     const g = canvas.getContext('2d')!;
     g.fillStyle = '#000'; g.fillRect(0, 0, 1080, 1920);
-    g.fillStyle = '#d6ff3c'; g.fillRect(80, 120, 96, 96);
+    g.fillStyle = '#00d4ff'; g.fillRect(80, 120, 96, 96);
     g.fillStyle = '#111'; g.font = '700 28px sans-serif'; g.fillText('B', 112, 180);
     g.fillStyle = '#fff'; g.font = '700 42px sans-serif'; g.fillText('BALLAST', 200, 180);
     g.font = '800 84px sans-serif'; g.fillText(title.slice(0, 22), 80, 420);
-    g.fillStyle = '#d6ff3c'; g.font = '800 64px sans-serif';
+    g.fillStyle = '#00d4ff'; g.font = '800 64px sans-serif';
     g.fillText(hms(seconds), 80, 560);
     g.fillStyle = '#fff'; g.font = '700 40px sans-serif';
     const lines = [

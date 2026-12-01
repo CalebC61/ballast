@@ -172,7 +172,7 @@ export function readinessScore(state: AppState, date: string) {
   const gap = daysBetween(last.date, date);
   if (gap <= 0) return { score: 68, label: 'Already trained' };
   if (gap >= 6) return { score: 90, label: 'Ready to train' };
-  const hard = (last.results ?? []).filter(r => (r.rating ?? 'hard') === 'hard').length;
+  const hard = (last.results ?? []).filter(r => r.rating === 'hard').length;
   const denom = Math.max(1, last.results?.length ?? 1);
   if (gap === 1 && hard / denom > 0.5) return { score: 56, label: 'Go easier today' };
   if (gap === 1) return { score: 76, label: 'Ready to train' };

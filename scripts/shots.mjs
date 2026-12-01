@@ -89,7 +89,7 @@ await new Promise(r => setTimeout(r, 200));
 
 await clickSel('[data-testid="start-workout"]');
 await shot('06-active');
-await clickSel('.face');
+await clickSel('[data-kind="main"]');
 await shot('07-logging');
 await clickText('Loads');
 await shot('08-loads');
@@ -146,11 +146,9 @@ await jump('#profile');
 await shot('20-profile');
 await clickText('Sandbags and kettlebells');
 await shot('21-gear');
-await jump('#add');
-await clickText('Cardio, run or ruck');
+await jump('#cardio');
 await shot('22-cardio');
-await clickText('HIIT');
-await clickText('Tabata 20/10');
+await clickText('Intervals');
 await new Promise(r => setTimeout(r, 1200));
 await shot('23-hiit');
 

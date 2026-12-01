@@ -9,7 +9,7 @@ export interface Profile {
   daysPerWeek: number; sessionMinutes: number; excluded: string[]; painAreas: string[]; unlockAdvanced: boolean; restCompound?: number; restAccessory?: number;
   name?: string; notify?: boolean; favorites?: string[];
 }
-export interface Exercise { id: string; name: string; pattern: string; hold: string; stance: string; plane: string; level: number; ballistic: boolean; overhead: boolean; needsHandles: boolean; usesBag: boolean; dose: 'reps' | 'time' | 'distance'; cue: string; demoSearch: string; ladder: string }
+export interface Exercise { id: string; name: string; pattern: string; hold: string; stance: string; plane: string; level: number; ballistic: boolean; overhead: boolean; needsHandles: boolean; usesBag: boolean; dose: 'reps' | 'time' | 'distance'; cue: string; demoSearch: string; ladder: string; videoUrl?: string }
 export interface Ladder { id: string; pattern: string; rungs: string[] }
 export interface Factors { position: Record<string, number>; stance: Record<string, number>; plane: Record<string, number>; grip: Record<string, number> }
 export interface EngineCfg { eliCapPct: number; returnAfterDays: number; returnVolumePct: number; beatUpVolumeCut: number; painExcludeDays: number; weeklyHardSets: Record<string, [number, number]>; rest?: { compound: number; accessory: number } }
