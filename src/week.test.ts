@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DATA, type AppState, type Profile } from './engine';
 import { TIMING, estimateMinutes } from './timing';
-import { buildWeek, defaultTrainingDays, preferredTypesOf, regenerateRemaining, settingsKey, typeLabel } from './week';
+import { buildWeek, defaultTrainingDays, exerciseKey, legWarning, moveOpenDay, preferredTypesOf, regenerateDay, regenerateRemaining, regenerateWeek, settingsKey, typeLabel } from './week';
 
 const profile = (o: Partial<Profile> = {}): Profile => ({
   units: 'lb', bodyweight: 180, bags: [{ id: 'a', name: 'Bag', weight: 50, handles: true, adjustable: false }],
@@ -45,6 +45,32 @@ describe('week plan', () => {
     expect(next.days[0].session?.items.map(i => i.exerciseId)).toEqual(week.days[0].session?.items.map(i => i.exerciseId));
     expect(next.days[2].type).toBe('strength');
     expect(next.signature).toBe(settingsKey(changed));
+  });
+  it('regenerates open days and leaves a finished day alone', () => {
+    const logged = new Set([week.days[0].date]);
+    const state = { ...empty(), log: [{ id: '1', date: week.days[0].date, kind: 'session' as const, session: week.days[0].session }] };
+    const next = regenerateWeek(week, DATA, profile(), state, 4);
+    expect(exerciseKey(next.days[0].session)).toBe(exerciseKey(week.days[0].session));
+    expect(next.days.map(d => d.date)).toEqual(week.days.map(d => d.date));
+    expect(next.days.map(d => d.type)).toEqual(week.days.map(d => d.type));
+    const changed = next.days.some((d, i) => !logged.has(d.date) && exerciseKey(d.session) !== exerciseKey(week.days[i].session));
+    expect(changed).toBe(true);
+    expect(legWarning(next.days)).toBeNull();
+  });
+  it('regenerates one day without touching the others', () => {
+    const target = week.days.find(d => d.session?.items.length);
+    expect(target).toBeTruthy();
+    const next = regenerateDay(week, DATA, profile(), empty(), target!.date, 8);
+    expect(exerciseKey(next.days.find(d => d.date === target!.date)?.session)).not.toBe(exerciseKey(target!.session));
+    for (const day of next.days) if (day.date !== target!.date) expect(exerciseKey(day.session)).toBe(exerciseKey(week.days.find(d => d.date === day.date)?.session));
+  });
+  it('moves an open workout and keeps a finished day locked', () => {
+    const logged = new Set([week.days[0].date]);
+    const open = week.days.filter(d => !d.rest && !logged.has(d.date));
+    const moved = moveOpenDay(week, open[0].date, 1, logged);
+    expect(exerciseKey(moved.week.days[0].session)).toBe(exerciseKey(week.days[0].session));
+    expect(exerciseKey(moved.week.days.find(d => d.date === open[0].date)?.session)).toBe(exerciseKey(open[1].session));
+    expect(exerciseKey(moved.week.days.find(d => d.date === open[1].date)?.session)).toBe(exerciseKey(open[0].session));
   });
   it('settings remember duration, days and types', () => {
     expect(defaultTrainingDays(4)).toEqual([0, 1, 3, 4]);

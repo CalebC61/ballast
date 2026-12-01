@@ -1,19 +1,24 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from '../ctx';
 import { DATA, buildSession, exById, weekStart } from '../engine';
-import { Glyph, IconProfile, Mark, Ring } from '../icons';
-import { countWork, loggedBlurb, logsThisWeek, muscleLine, readinessScore, sessionFromPicks } from '../plan';
+import { Glyph, IconDots, IconProfile, IconShare, Mark, Ring } from '../icons';
+import { countWork, loggedBlurb, muscleLine, readinessScore, sessionFromPicks } from '../plan';
 import { cardioKindOf, discardInProgress, previewStrength } from '../preview';
 import { readSettings } from '../settings';
 import { TIMING } from '../timing';
 import { today as todayDate } from '../today';
 import { Sheet } from '../ui';
-import { buildWeek, loggedDates, preferredTypesOf, regenerateDay, regenerateRemaining, regenerateWeek, settingsKey, typeLabel, type WeekDayPlan } from '../week';
+import { buildWeek, legWarning, loggedDates, moveOpenDay, preferredTypesOf, regenerateDay, regenerateRemaining, regenerateWeek, resizeDay, skipDay, settingsKey, workoutShareText, typeLabel, type WeekDayPlan } from '../week';
 const DAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export function Train() {
   const { profile, state, today, setToday, run, setRun, week, setWeek, go, route, toast, clock } = useApp();
   const [genOpen, setGenOpen] = useState(false);
+  const [weekMenu, setWeekMenu] = useState(false);
+  const [reorder, setReorder] = useState(false);
+  const [confirmWeek, setConfirmWeek] = useState(false);
+  const [dayMenu, setDayMenu] = useState<string | null>(null);
+  const [durationFor, setDurationFor] = useState<string | null>(null);
   const [feel, setFeel] = useState<'fresh' | 'normal' | 'beat'>('normal');
   const settings = readSettings(profile);
   const [mins, setMins] = useState(settings.sessionMinutes);
@@ -103,19 +108,35 @@ export function Train() {
     toast({ text: `Switched to ${typeLabel(next)}` });
   }
 
-  const doneCount = logsThisWeek(state, date).length;
+  const doneCount = week?.days.filter(d => !d.rest && doneSet.has(d.date)).length ?? 0;
   const goal = week?.days.filter(d => !d.rest).length ?? profile.daysPerWeek;
+  const menuDay = week?.days.find(d => d.date === dayMenu);
+  const menuLogged = !!menuDay && doneSet.has(menuDay.date);
+  const menuStarted = !!menuDay && !!today?.startedAt && today.session.date === menuDay.date;
+
+  async function shareDay(d: WeekDayPlan) {
+    const text = workoutShareText(d);
+    const title = d.session?.dayName ?? typeLabel(d.type);
+    if (navigator.share) {
+      try { await navigator.share({ title, text }); setDayMenu(null); return; } catch { setDayMenu(null); return; }
+    }
+    try { await navigator.clipboard.writeText(text); toast({ text: 'Workout copied' }); } catch { toast({ text: text }); }
+    setDayMenu(null);
+  }
 
   return (
     <div>
       <div className="top">
         <Mark />
-        <h1>This week</h1>
+        <h1>This Week</h1>
         <span className="grow" />
         <button className="iconbtn" aria-label="Profile" onClick={() => go({ name: 'profile' })}><IconProfile /></button>
+        <button className="iconbtn" data-testid="week-menu" aria-label="Week menu" onClick={() => setWeekMenu(true)}><IconDots /></button>
       </div>
-      <div className="small muted" data-testid="week-count">{doneCount} of {goal} logged</div>
-      {week && <button className="linkish" data-testid="regenerate-week" onClick={() => setWeek(regenerateWeek(week, DATA, profile, state))}>Regenerate week</button>}
+      <div className="week" data-testid="week-count">
+        <div className="label"><span>{doneCount} of {goal} completed this week</span></div>
+        <div className="segs">{week?.days.map(d => <i key={d.date} className={!d.rest && doneSet.has(d.date) ? 'on' : ''} />)}</div>
+      </div>
       <div className="daybar" data-testid="week-bar">
         {week?.days.map((d, i) => (
           <button key={d.date} className={i === idx ? 'sel' : ''} onClick={() => show(i)}>
@@ -135,16 +156,20 @@ export function Train() {
           const anchor = d.session?.items.find(i => i.anchor) ?? d.session?.items[0];
           const pat = anchor ? exById(DATA, anchor.exerciseId)?.pattern : d.type === 'ruck' ? 'carry' : 'locomotion';
           const work = d.session ? countWork(d.session) : null;
+          const started = !!today?.startedAt && today.session.date === d.date;
           return (
-            <button key={d.date} className="hero" data-testid={`day-${d.date}`} data-type={d.type} disabled={d.rest}
-              onPointerDown={e => { (e.currentTarget as HTMLButtonElement).dataset.x = String(e.clientX); (e.currentTarget as HTMLButtonElement).dataset.moved = ''; }}
-              onPointerMove={e => {
-                const x = Number((e.currentTarget as HTMLButtonElement).dataset.x || e.clientX);
-                if (Math.abs(e.clientX - x) > 12) (e.currentTarget as HTMLButtonElement).dataset.moved = '1';
+            <div key={d.date} className="hero" data-testid={`day-${d.date}`} data-type={d.type} data-rest={d.rest ? '1' : undefined} role="button" tabIndex={d.rest ? -1 : 0}
+              onPointerDown={e => { if ((e.target as HTMLElement).closest('.tilemenu')) return; (e.currentTarget as HTMLDivElement).dataset.x = String(e.clientX); (e.currentTarget as HTMLDivElement).dataset.moved = ''; }}
+              onPointerUp={e => {
+                const x = Number((e.currentTarget as HTMLDivElement).dataset.x || e.clientX);
+                if (Math.abs(e.clientX - x) > 48) (e.currentTarget as HTMLDivElement).dataset.moved = '1';
               }}
-              onClick={e => { if ((e.currentTarget as HTMLButtonElement).dataset.moved || d.rest) return; openDay(d); }}>
+              onClick={e => { if ((e.target as HTMLElement).closest('.tilemenu') || (e.currentTarget as HTMLDivElement).dataset.moved || d.rest) return; openDay(d); }}>
               <div className="hero-media">
                 <span className="badge">{logged ? 'DONE' : d.rest ? 'REST' : d.date === date ? 'TODAY' : typeLabel(d.type).toUpperCase()}</span>
+                {!d.rest && (logged || !started) && (
+                  <button className="tilemenu" data-testid={`day-menu-${d.date}`} aria-label="Workout options" onClick={e => { e.stopPropagation(); setDayMenu(d.date); }}><IconDots /></button>
+                )}
                 <Glyph exerciseId={anchor?.exerciseId} pattern={d.rest ? 'core' : pat} size={120} />
               </div>
               <div className="hero-body">
@@ -155,14 +180,13 @@ export function Train() {
                 {d.session?.why && !logged && <div className="small muted">{d.session.why}</div>}
                 {!d.rest && d.date === date && !logged && <div className="ready" data-testid="readiness-label"><Ring value={ready.score} size={42} /><b>{ready.label === 'Already trained' ? 'Ready to train' : ready.label}</b></div>}
               </div>
-            </button>
+            </div>
           );
         })}
       </div>
       {day && !day.rest && !doneSet.has(day.date) && (
         <>
           <button className="linkish" style={{ marginTop: 8 }} onClick={() => different(day)}>Something different</button>
-          <button className="linkish" data-testid="regenerate-day" onClick={() => week && setWeek(regenerateDay(week, DATA, profile, state, day.date))}>Regenerate</button>
           <div className="h3">Don't want this?</div>
           <button className="alt" onClick={() => go({ name: 'manual', forDate: day.date })}><b>Build your own</b><span className="small muted">Pick muscles and moves. Ballast fills in the rest.</span></button>
           {(state.workouts ?? []).slice(0, 4).map(w => (
@@ -179,6 +203,99 @@ export function Train() {
           openSession(session, day.date, undefined, 'built');
         } catch { toast({ text: 'Add a body weight and a bag in Profile first.' }); }
       }}>Train anyway</button>}
+      {weekMenu && (
+        <Sheet title="This Week" onClose={() => setWeekMenu(false)}>
+          <button className="opt" data-testid="reorder-workouts" onClick={() => { setWeekMenu(false); setReorder(true); }}>
+            <span className="opticon" aria-hidden>↕</span>
+            <span className="mid"><b>Reorder workouts</b><span className="small muted">Move open days. Finished days stay put.</span></span>
+            <span aria-hidden>›</span>
+          </button>
+          <button className="opt" data-testid="regenerate-week" onClick={() => { setWeekMenu(false); setConfirmWeek(true); }}>
+            <span className="opticon" aria-hidden>↻</span>
+            <span className="mid"><b>Regenerate week</b><span className="small muted">New exercises for every open day.</span></span>
+            <span aria-hidden>›</span>
+          </button>
+        </Sheet>
+      )}
+      {reorder && week && (
+        <Sheet title="Reorder workouts" subtitle="Finished days stay locked." onClose={() => setReorder(false)}>
+          {week.days.filter(d => !d.rest).map(d => {
+            const locked = doneSet.has(d.date);
+            return (
+              <div key={d.date} className="opt" data-testid={locked ? `reorder-locked-${d.date}` : `reorder-${d.date}`}>
+                <span className="mid"><b>{DAY[d.weekday]}</b><span className="small muted">{locked ? 'Finished' : d.session?.dayName ?? typeLabel(d.type)}</span></span>
+                {!locked && (
+                  <span className="row">
+                    <button data-testid={`move-up-${d.date}`} aria-label={`Move ${d.date} earlier`} onClick={() => { const next = moveOpenDay(week, d.date, -1, doneSet); setWeek(next.week); if (next.warning) toast({ text: next.warning }); }}>↑</button>
+                    <button data-testid={`move-down-${d.date}`} aria-label={`Move ${d.date} later`} onClick={() => { const next = moveOpenDay(week, d.date, 1, doneSet); setWeek(next.week); if (next.warning) toast({ text: next.warning }); }}>↓</button>
+                  </span>
+                )}
+              </div>
+            );
+          })}
+          {legWarning(week.days) && <p className="note" data-testid="leg-warning">{legWarning(week.days)}</p>}
+        </Sheet>
+      )}
+      {confirmWeek && (
+        <>
+          <button className="backdrop" aria-label="Close" onClick={() => setConfirmWeek(false)} />
+          <div className="modal" role="dialog" aria-label="Regenerate this week?">
+            <h2>Regenerate this week?</h2>
+            <p className="note">Open days get new exercises and formats. Finished days stay as they are.</p>
+            <div className="actions">
+              <button className="ghost" onClick={() => setConfirmWeek(false)}>Cancel</button>
+              <button className="primary" data-testid="confirm-regenerate" onClick={() => {
+                if (week) setWeek(regenerateWeek(week, DATA, profile, state));
+                setConfirmWeek(false);
+                toast({ text: 'Week regenerated' });
+              }}>Regenerate</button>
+            </div>
+          </div>
+        </>
+      )}
+      {menuDay && (
+        <Sheet title="Workout options" subtitle="Choose what you want to do with this workout." onClose={() => { setDayMenu(null); setDurationFor(null); }}>
+          {menuLogged || menuStarted ? (
+            <button className="opt" data-testid="view-workout" onClick={() => { const log = state.log.find(l => l.date.slice(0, 10) === menuDay.date); setDayMenu(null); if (log) go({ name: 'summary', id: log.id }); else openDay(menuDay); }}>
+              <span className="opticon" aria-hidden>◉</span>
+              <span className="mid"><b>View workout</b><span className="small muted">Look back at what you did.</span></span>
+              <span aria-hidden>›</span>
+            </button>
+          ) : durationFor === menuDay.date ? (
+            <div className="chips" data-testid="duration-options">{TIMING.durationOptions.map(m => (
+              <button key={m} className={menuDay.minutes === m ? 'on' : ''} onClick={() => { if (week) setWeek(resizeDay(week, menuDay.date, m, doneSet)); setDayMenu(null); setDurationFor(null); toast({ text: `${m} min` }); }}>{m} min</button>
+            ))}</div>
+          ) : (
+            <>
+              <button className="opt" data-testid="edit-workout" onClick={() => { setDayMenu(null); openDay(menuDay); }}>
+                <span className="opticon" aria-hidden>✎</span>
+                <span className="mid"><b>Edit workout</b><span className="small muted">Change moves, sets, and load.</span></span>
+                <span aria-hidden>›</span>
+              </button>
+              <button className="opt" data-testid="day-regenerate" onClick={() => { if (week) setWeek(regenerateDay(week, DATA, profile, state, menuDay.date)); setDayMenu(null); toast({ text: 'Workout regenerated' }); }}>
+                <span className="opticon" aria-hidden>↻</span>
+                <span className="mid"><b>Regenerate</b><span className="small muted">Keep the same muscles with different exercises.</span></span>
+                <span aria-hidden>›</span>
+              </button>
+              <button className="opt" data-testid="skip-workout" onClick={() => { if (week) setWeek(skipDay(week, DATA, profile, state, menuDay.date)); setDayMenu(null); toast({ text: 'Moved on' }); }}>
+                <span className="opticon" aria-hidden>→</span>
+                <span className="mid"><b>Skip</b><span className="small muted">Move on to the following workout.</span></span>
+                <span aria-hidden>›</span>
+              </button>
+              <button className="opt" data-testid="duration-workout" onClick={() => setDurationFor(menuDay.date)}>
+                <span className="opticon" aria-hidden>⏱</span>
+                <span className="mid"><b>Duration</b><span className="small muted">Adjust the target workout length.</span></span>
+                <span aria-hidden>›</span>
+              </button>
+              <button className="opt" data-testid="share-workout" onClick={() => shareDay(menuDay)}>
+                <span className="opticon"><IconShare /></span>
+                <span className="mid"><b>Share</b><span className="small muted">Send this workout to someone else.</span></span>
+                <span aria-hidden>›</span>
+              </button>
+            </>
+          )}
+        </Sheet>
+      )}
       <div className="scrollpad" />
       <button className="fab" data-testid="fab-add" aria-label="Add workout" onClick={() => go({ name: 'train', sheet: true })}>+</button>
       {route.name === 'train' && route.sheet && (

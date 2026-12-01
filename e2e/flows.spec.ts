@@ -87,7 +87,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('each train tile opens a preview, and only Start begins it', async ({ page }) => {
-  const tiles = page.locator('[data-testid^="day-"]:not([disabled])');
+  const tiles = page.locator('[data-testid^="day-"]:not([data-testid^="day-menu-"]):not([data-rest="1"])');
   const count = await tiles.count();
   expect(count).toBeGreaterThan(0);
   for (let i = 0; i < count; i++) {
@@ -135,7 +135,7 @@ test('discard from the button and from opening another tile restores the week an
   await page.getByTestId('start-workout').click();
   const again = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').weekBefore);
   await page.goto('/#train');
-  await page.locator('[data-testid^="day-"]:not([disabled])').first().click();
+  await page.locator('[data-testid^="day-"]:not([data-testid^="day-menu-"]):not([data-rest="1"])').first().click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('ballast.timer'))).toBeNull();
   const week = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.week') || 'null'));
   expect(week.days.map((d: { date: string; type: string }) => `${d.date}:${d.type}`)).toEqual(
@@ -395,6 +395,71 @@ test('tapping a demo thumbnail opens that YouTube video', async ({ page }) => {
     thumb.click(),
   ]);
   await popup.waitForURL(href!);
+});
+
+test('reorder keeps a finished day and moves an open workout', async ({ page }) => {
+  const before = await page.evaluate(() => {
+    const week = JSON.parse(localStorage.getItem('ballast.week') || 'null');
+    const state = JSON.parse(localStorage.getItem('ballast.state') || '{"log":[]}');
+    const finished = week.days.find((d: { rest: boolean; session?: { items: unknown[] } }) => !d.rest && d.session?.items?.length);
+    state.log = [{ id: 'done-day', date: finished.date, kind: 'session', session: finished.session, seconds: 1800 }];
+    localStorage.setItem('ballast.state', JSON.stringify(state));
+    const open = week.days.filter((d: { rest: boolean; date: string; session?: { items: { exerciseId: string }[] } }) => !d.rest && d.date !== finished.date && d.session);
+    return {
+      finished: finished.date,
+      finishedKey: finished.session.items.map((i: { exerciseId: string }) => i.exerciseId).join('|'),
+      from: open[0].date,
+      fromKey: open[0].session.items.map((i: { exerciseId: string }) => i.exerciseId).join('|'),
+      to: open[1].date,
+      toKey: open[1].session.items.map((i: { exerciseId: string }) => i.exerciseId).join('|'),
+    };
+  });
+  await page.reload();
+  const later = page.getByTestId('backup-later');
+  if (await later.isVisible().catch(() => false)) await later.click();
+  await page.getByTestId('week-menu').click();
+  await page.getByTestId('reorder-workouts').click();
+  await expect(page.getByTestId(`reorder-locked-${before.finished}`)).toBeVisible();
+  await page.getByTestId(`move-down-${before.from}`).click();
+  const after = await page.evaluate(() => {
+    const week = JSON.parse(localStorage.getItem('ballast.week') || 'null');
+    const key = (date: string) => week.days.find((d: { date: string }) => d.date === date).session.items.map((i: { exerciseId: string }) => i.exerciseId).join('|');
+    return week;
+  });
+  const key = (date: string) => after.days.find((d: { date: string }) => d.date === date).session.items.map((i: { exerciseId: string }) => i.exerciseId).join('|');
+  expect(key(before.finished)).toBe(before.finishedKey);
+  expect(key(before.from)).toBe(before.toKey);
+  expect(key(before.to)).toBe(before.fromKey);
+});
+
+test('regenerate week changes open days and the day menu changes one day', async ({ page }) => {
+  const snap = () => page.evaluate(() => {
+    const week = JSON.parse(localStorage.getItem('ballast.week') || 'null');
+    return week.days.map((d: { date: string; rest: boolean; session?: { items: { exerciseId: string }[] } }) => ({
+      date: d.date,
+      rest: d.rest,
+      key: d.session?.items?.map(i => i.exerciseId).join('|') ?? '',
+    }));
+  });
+  const before = await snap();
+  await page.getByTestId('week-menu').click();
+  await page.getByTestId('regenerate-week').click();
+  await expect(page.getByRole('dialog', { name: 'Regenerate this week?' })).toBeVisible();
+  await page.getByTestId('confirm-regenerate').click();
+  await expect(page.getByText('Week regenerated')).toBeVisible();
+  const after = await snap();
+  expect(after.map(d => d.date).join()).toBe(before.map(d => d.date).join());
+  expect(after.some((d, i) => d.key && d.key !== before[i].key)).toBe(true);
+  const target = after.find(d => d.key);
+  expect(target).toBeTruthy();
+  const mid = await snap();
+  await page.getByTestId(`day-menu-${target!.date}`).click();
+  await expect(page.getByRole('dialog', { name: 'Workout options' })).toBeVisible();
+  await expect(page.getByText('Keep the same muscles with different exercises.')).toBeVisible();
+  await page.getByTestId('day-regenerate').click();
+  const one = await snap();
+  expect(one.find(d => d.date === target!.date)?.key).not.toBe(mid.find(d => d.date === target!.date)?.key);
+  for (const day of one) if (day.date !== target!.date) expect(day.key).toBe(mid.find(d => d.date === day.date)?.key);
 });
 
 test('the workout is still there after a reload', async ({ page }) => {

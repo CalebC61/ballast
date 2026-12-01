@@ -1,13 +1,13 @@
 import { cardioDose } from './crosstalk';
-import { DATA, addDays, buildSession, daysBetween, weekStart, type AppState, type Data, type Profile, type Session, type SessionCode } from './engine';
-import { legStreak, lowerHeavy, settleSession } from './engine/coach';
+import { DATA, addDays, buildSession, daysBetween, exById, hashSeed, isEligible, rng, weekStart, type AppState, type Data, type Exercise, type Profile, type Session, type SessionCode } from './engine';
+import { coachProblems, legStreak, lowerHeavy, settleSession } from './engine/coach';
 import { sessionMuscles } from './plan';
 import { scheduledDeload } from './engine/deload';
 import { getProgram } from './engine/program';
 import { goalOf, hardCap, templateKinds } from './engine/weekplan';
 import { selectFormat } from './engine/select';
 import { CARDIO, defaultTrainingDays, preferredTypesOf, settingsSignature, trainingDaysOf } from './settings';
-import { TIMING } from './timing';
+import { TIMING, reshapeDuration } from './timing';
 
 export { CARDIO, defaultTrainingDays, preferredTypesOf, trainingDaysOf };
 export const DEFAULT_TYPES = ['strength', 'emom', 'amrap', 'fortime', 'run', 'ruck'];
@@ -195,23 +195,181 @@ export function applyStartedWorkout(week: WeekPlan, session: Session, date: stri
   return { ...week, days };
 }
 
-/** Fresh exercises for one open day. Logged days and rest days stay put. */
-export function regenerateDay(week: WeekPlan, d: Data, p: Profile, state: AppState, date: string): WeekPlan {
+export function exerciseKey(session?: Session) {
+  if (!session) return '';
+  const formats = session.blocks.filter(b => b.kind === 'finisher' || b.kind === 'main').map(b => b.formatId).join(',');
+  return `${session.items.map(i => i.exerciseId).join('|')}#${formats}`;
+}
+
+/** True when two lower-body days sit on each other, or three lower days run together. */
+export function legWarning(days: WeekDayPlan[]) {
+  const flags = days.map(d => !d.rest && lowerHeavy(d.session));
+  if (legStreak(flags) >= 3) return 'Three leg days in a row.';
+  for (let i = 0; i < days.length; i++) {
+    if (days[i].rest || !lowerHeavy(days[i].session)) continue;
+    for (let j = i + 1; j < days.length; j++) {
+      if (days[j].rest) continue;
+      if (daysBetween(days[i].date, days[j].date) <= 1 && lowerHeavy(days[j].session)) return 'Back-to-back leg days.';
+      break;
+    }
+  }
+  return null;
+}
+
+function replaceExercise(session: Session, fromId: string, next: Exercise): Session {
+  const s = structuredClone(session);
+  for (const it of s.items) if (it.exerciseId === fromId) { it.exerciseId = next.id; it.name = next.name; it.ladder = next.ladder; }
+  for (const b of s.blocks) for (const ex of b.exercises) if (ex.exerciseId === fromId) { ex.exerciseId = next.id; ex.name = next.name; ex.cue = next.cue; }
+  if (s.finisher) for (const it of s.finisher.items) if (it.exerciseId === fromId) { it.exerciseId = next.id; it.name = next.name; }
+  return s;
+}
+
+const WOD_FORMATS = ['emom', 'amrap', 'fortime', 'intervals', 'tabata'];
+
+function variedSession(d: Data, p: Profile, st: AppState, day: WeekDayPlan, seed: number): Session | undefined {
+  const minutes = day.minutes || p.sessionMinutes || 50;
+  const code = day.session?.code;
+  try {
+    if (day.type === 'strength' || code === 'S') return buildSession(d, p, st, { date: day.date, readiness: 'normal', minutes, kind: 'full', code: 'S', seed, vary: true });
+    if ((CARDIO as readonly string[]).includes(day.type) || code === 'E' || code === 'L' || code === 'I' || code === 'R') return undefined;
+    const current = day.session?.blocks.find(b => b.kind === 'finisher')?.formatId ?? day.type;
+    const pool = WOD_FORMATS.filter(f => f !== current);
+    const formatId = pool[Math.abs(seed) % pool.length] ?? 'emom';
+    const session = buildSession(d, p, st, { date: day.date, readiness: 'normal', minutes, kind: 'wod', formatId, code: code === 'H' ? 'H' : 'C', seed, vary: true });
+    const name = d.formats.find(f => f.id === formatId)?.name;
+    if (name) session.dayName = name;
+    return session;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Same muscles, different exercises. Other days stay put. Finished days stay put. */
+export function regenerateDay(week: WeekPlan, d: Data, p: Profile, state: AppState, date: string, nonce = Date.now()): WeekPlan {
   const done = loggedDates(state);
   return {
     ...week,
-    days: week.days.map(day => {
-      if (day.date !== date || day.rest || done.has(day.date)) return day;
-      const minutes = day.minutes || p.sessionMinutes || 50;
-      const session = settleSession(seed => daySession(d, p, state, day.date, day.type, minutes, day.session?.code, seed + 1 + day.date.length), state);
-      return session ? { ...day, session, minutes: session.minutes } : day;
+    days: week.days.map((day, index) => {
+      const current = day.session;
+      if (day.date !== date || day.rest || done.has(day.date) || !current?.items.length) return day;
+      const before = exerciseKey(current);
+      for (let n = 1; n <= 6; n++) {
+        const roll = rng(hashSeed(`refresh|${date}|${nonce}|${n}`));
+        let session = structuredClone(current);
+        const used = new Set(session.items.map(i => i.exerciseId));
+        for (const it of [...session.items]) {
+          const pat = exById(d, it.exerciseId)?.pattern;
+          if (!pat) continue;
+          const pool = d.exercises.filter(e => e.pattern === pat && !used.has(e.id) && isEligible(e, p, state, date, current.readiness, []));
+          if (!pool.length) continue;
+          const pick = pool[Math.floor(roll() * pool.length)];
+          used.delete(it.exerciseId);
+          used.add(pick.id);
+          session = replaceExercise(session, it.exerciseId, pick);
+        }
+        if (exerciseKey(session) === before) continue;
+        if (coachProblems(session).length) continue;
+        const trial = week.days.map((x, k) => k === index ? { ...x, session } : x);
+        if (legWarning(trial)) continue;
+        return { ...day, session };
+      }
+      return day;
     }),
   };
 }
 
-/** Reshuffle every day that has not been logged. Days and goals stay. Finished days stay. */
-export function regenerateWeek(week: WeekPlan, d: Data, p: Profile, state: AppState): WeekPlan {
-  return week.days.reduce((next, day) => regenerateDay(next, d, p, state, day.date), week);
+/** Fresh exercises and formats on every open day. The days and their goals stay. Finished days stay. */
+export function regenerateWeek(week: WeekPlan, d: Data, p: Profile, state: AppState, nonce = Date.now()): WeekPlan {
+  const done = loggedDates(state);
+  let cursor = state;
+  const days = week.days.map(day => ({ ...day }));
+  for (const day of days) if (day.session && (day.rest || done.has(day.date))) cursor = withPlanned(cursor, day.date, day.session);
+  for (let i = 0; i < days.length; i++) {
+    const day = days[i];
+    if (day.rest || done.has(day.date)) continue;
+    const previous = exerciseKey(day.session);
+    let best: Session | undefined;
+    let bestN = 99;
+    for (let n = 1; n <= 8; n++) {
+      const session = variedSession(d, p, cursor, day, Math.abs(nonce) + n * 17 + i * 5);
+      if (!session) break;
+      if (exerciseKey(session) === previous && n < 8) continue;
+      const trial = days.map((x, k) => k === i ? { ...x, session } : x);
+      if (legWarning(trial)) continue;
+      const problems = coachProblems(session).length;
+      if (problems < bestN) { best = session; bestN = problems; }
+      if (problems === 0) break;
+    }
+    if (!best) continue;
+    days[i] = { ...day, session: best, minutes: best.minutes };
+    cursor = withPlanned(cursor, day.date, best);
+  }
+  return { ...week, days };
+}
+
+/** Swap an open day's workout with the next open day in that direction. Finished days stay locked. */
+export function moveOpenDay(week: WeekPlan, date: string, dir: -1 | 1, logged: Set<string>): { week: WeekPlan; warning: string | null } {
+  const open = week.days.filter(d => !d.rest && !logged.has(d.date));
+  const at = open.findIndex(d => d.date === date);
+  const next = open[at + dir];
+  if (at < 0 || !next) return { week, warning: legWarning(week.days) };
+  const days = week.days.map(d => ({ ...d }));
+  const a = days.findIndex(d => d.date === date);
+  const b = days.findIndex(d => d.date === next.date);
+  const left = days[a];
+  const right = days[b];
+  days[a] = { ...left, type: right.type, minutes: right.minutes, session: right.session ? { ...structuredClone(right.session), date: left.date } : undefined, note: right.note };
+  days[b] = { ...right, type: left.type, minutes: left.minutes, session: left.session ? { ...structuredClone(left.session), date: right.date } : undefined, note: left.note };
+  const moved = { ...week, days };
+  return { week: moved, warning: legWarning(days) };
+}
+
+/** This day becomes the following workout. Later open days are planned again. */
+export function skipDay(week: WeekPlan, d: Data, p: Profile, state: AppState, date: string, nonce = Date.now()): WeekPlan {
+  const done = loggedDates(state);
+  const open = week.days.map((day, i) => ({ day, i })).filter(x => x.day.date >= date && !x.day.rest && !done.has(x.day.date));
+  if (open.length < 2) return regenerateWeek(week, d, p, state, nonce);
+  const days = week.days.map(day => ({ ...day }));
+  const following = open[1].day;
+  const here = open[0].i;
+  days[here] = {
+    ...days[here],
+    type: following.type,
+    minutes: following.minutes,
+    session: following.session ? { ...structuredClone(following.session), date: days[here].date } : undefined,
+  };
+  let cursor = state;
+  for (const day of days) if (day.session && (day.date < date || done.has(day.date))) cursor = withPlanned(cursor, day.date, day.session);
+  if (days[here].session) cursor = withPlanned(cursor, days[here].date, days[here].session);
+  for (let k = 2; k < open.length; k++) {
+    const slot = open[k].i;
+    const session = variedSession(d, p, cursor, days[slot], Math.abs(nonce) + k * 19);
+    if (!session) continue;
+    days[slot] = { ...days[slot], session, minutes: session.minutes };
+    cursor = withPlanned(cursor, days[slot].date, session);
+  }
+  return { ...week, days };
+}
+
+/** Rebuild one day's volume for a new target length. */
+export function resizeDay(week: WeekPlan, date: string, minutes: number, logged: Set<string>): WeekPlan {
+  return {
+    ...week,
+    days: week.days.map(day => {
+      if (day.date !== date || day.rest || logged.has(day.date)) return day;
+      if (!day.session) return { ...day, minutes };
+      const session = reshapeDuration(day.session, minutes);
+      return { ...day, session, minutes: session.minutes };
+    }),
+  };
+}
+
+export function workoutShareText(day: WeekDayPlan) {
+  const title = day.session?.dayName ?? typeLabel(day.type);
+  const lines = [`${title} · ${day.date}`, `${day.minutes} min`];
+  for (const it of day.session?.items ?? []) lines.push(`${it.name} · ${it.sets} × ${it.reps[0] ?? ''}`);
+  if (!day.session?.items.length) lines.push(typeLabel(day.type));
+  return lines.join('\n');
 }
 
 export function typeLabel(id: string) {

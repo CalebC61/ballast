@@ -7,7 +7,7 @@ import { intensityOf, scaledSets } from '../readiness';
 import { addDays, daysBetween, eli, exById, hashSeed, ownedEquipment, rng, snapToBag } from './core';
 import { getProgram, programPosition, weekStart } from './program';
 
-export interface BuildOpts { date: string; readiness: Readiness; minutes: number; swaps?: Record<string, string>; extraExclude?: string[]; kind?: SessionKind; formatId?: string; code?: SessionCode; seed?: number; bare?: boolean }
+export interface BuildOpts { date: string; readiness: Readiness; minutes: number; swaps?: Record<string, string>; extraExclude?: string[]; kind?: SessionKind; formatId?: string; code?: SessionCode; seed?: number; bare?: boolean; vary?: boolean }
 
 export function isEligible(ex: Exercise, p: Profile, st: AppState, date: string, readiness: Readiness, exclude: string[]): boolean {
   if (p.excluded.includes(ex.id) || exclude.includes(ex.id)) return false;
@@ -39,7 +39,8 @@ function hardSetsThisWeek(st: AppState, d: Data, date: string) {
 export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): Session {
   if (!(p.bodyweight > 0)) throw new Error('Set your bodyweight in Settings first');
   const prog = getProgram(d, p); const pos = programPosition(prog, p, o.date);
-  const r = rng(hashSeed(`${p.startDate}|${o.date}|${JSON.stringify(o.swaps ?? {})}|${(o.extraExclude ?? []).join()}${o.seed ? `|seed:${o.seed}` : ''}`));
+  const salt = o.vary ? `|vary:${o.seed ?? 0}` : (o.seed ? `|seed:${o.seed}` : '');
+  const r = rng(hashSeed(`${p.startDate}|${o.date}|${JSON.stringify(o.swaps ?? {})}|${(o.extraExclude ?? []).join()}${salt}`));
   const ws = weekStart(o.date);
   const doneThisWeek = st.log.filter(l => l.kind === 'session' && l.date >= ws && l.date < o.date).length;
   const tmpl = prog.dayTemplates[doneThisWeek % prog.dayTemplates.length];
@@ -56,13 +57,17 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
     const ladders = d.ladders.filter(l => l.pattern === pattern);
     const isAnchor = slot === 'primary';
     // anchors use the main ladder; accessories rotate by seed
-    const order = isAnchor ? ladders : [...ladders].sort(() => r() - 0.5);
+    const order = isAnchor && !o.vary ? ladders : [...ladders].sort(() => r() - 0.5);
     for (const lad of order) {
       const ps = st.patterns[lad.id];
       let rung = Math.min(ps?.rung ?? startRung(p), lad.rungs.length - 1);
       if (slot === 'pair2') rung = Math.max(0, rung - 1);
       const forced = o.swaps?.[`${slot}:${pattern}`];
-      const candidates = forced ? [forced] : [...lad.rungs.slice(0, rung + 1)].reverse();
+      let candidates = forced ? [forced] : [...lad.rungs.slice(0, rung + 1)].reverse();
+      if (o.vary && !forced && candidates.length > 1) {
+        const shift = Math.floor(r() * candidates.length);
+        candidates = candidates.slice(shift).concat(candidates.slice(0, shift));
+      }
       for (const id of candidates) {
         const ex = exById(d, id); if (!ex || used.has(id)) continue;
         if (!isEligible(ex, p, st, o.date, o.readiness, exclude)) continue;
