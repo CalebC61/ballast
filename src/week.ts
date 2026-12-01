@@ -1,5 +1,8 @@
 import { cardioDose } from './crosstalk';
-import { addDays, buildSession, weekStart, type AppState, type Data, type Profile, type Session } from './engine';
+import { DATA, addDays, buildSession, daysBetween, weekStart, type AppState, type Data, type Profile, type Session, type SessionCode } from './engine';
+import { scheduledDeload } from './engine/deload';
+import { goalOf, hardCap, templateKinds } from './engine/weekplan';
+import { selectFormat } from './engine/select';
 import { CARDIO, defaultTrainingDays, preferredTypesOf, settingsSignature, trainingDaysOf } from './settings';
 import { TIMING, fitToDuration } from './timing';
 
@@ -47,11 +50,27 @@ function withPlanned(st: AppState, date: string, session: Session): AppState {
   return { ...st, log: [...st.log, { id: `plan-${date}`, date, kind: 'session', session }] };
 }
 
-function daySession(d: Data, p: Profile, st: AppState, date: string, type: string, minutes: number): Session | undefined {
+function uiType(id: string) {
+  if (id.startsWith('run')) return id.includes('interval') ? 'intervals' : 'run';
+  if (id.startsWith('ruck')) return 'ruck';
+  if (id.includes('sim')) return 'racesim';
+  return DATA.formats.some(f => f.id === id) ? id : 'emom';
+}
+
+function dayType(p: Profile, kind: SessionCode, date: string) {
+  const level = p.experience;
+  const preferred = p.preferredTypes ?? [];
+  if (kind === 'S') return 'strength';
+  if (kind === 'R') return 'jog';
+  const pick = selectFormat({ slot: kind, level, preferred, variety: p.variety ?? 'strict', goal: goalOf(p), seed: `${date}:${kind}` });
+  return uiType(pick.id);
+}
+
+function daySession(d: Data, p: Profile, st: AppState, date: string, type: string, minutes: number, code?: SessionCode): Session | undefined {
   try {
-    if (type === 'strength') return buildSession(d, p, st, { date, readiness: 'normal', minutes, kind: 'full' });
-    if ((CARDIO as readonly string[]).includes(type)) return undefined;
-    const session = buildSession(d, p, st, { date, readiness: 'normal', minutes, kind: 'wod', formatId: type });
+    if (type === 'strength' || code === 'S') return buildSession(d, p, st, { date, readiness: 'normal', minutes, kind: 'full', code: 'S' });
+    if ((CARDIO as readonly string[]).includes(type) || code === 'E' || code === 'L' || code === 'I' || code === 'R') return undefined;
+    const session = buildSession(d, p, st, { date, readiness: 'normal', minutes, kind: 'wod', formatId: type === 'racesim' ? 'racesim' : type, code: code === 'H' ? 'H' : 'C' });
     const name = d.formats.find(f => f.id === type)?.name;
     if (name) session.dayName = name;
     return session;
@@ -62,23 +81,29 @@ function daySession(d: Data, p: Profile, st: AppState, date: string, type: strin
 
 export function buildWeek(d: Data, p: Profile, state: AppState, anyDate: string): WeekPlan {
   const start = weekStart(anyDate);
-  const train = new Set(trainingDaysOf(p));
-  const types = preferredTypesOf(p);
-  const minutes = Math.min(120, Math.max(15, p.sessionMinutes || TIMING.defaultMinutes));
+  const train = trainingDaysOf(p).slice(0, 6);
+  const baseMinutes = Math.min(90, Math.max(20, p.sessionMinutes || TIMING.defaultMinutes));
+  const deload = scheduledDeload(p.experience, Math.max(1, Math.floor(daysBetween(p.startDate, start) / 7) + 1));
+  const minutes = deload ? Math.max(20, Math.round(baseMinutes * 0.7)) : baseMinutes;
+  const kinds = templateKinds(goalOf(p), train.length).slice(0, train.length);
+  let cond = kinds.filter(k => k === 'C' || k === 'I' || k === 'H').length;
+  const cap = hardCap(p.experience, train.length);
+  for (let i = kinds.length - 1; i >= 0 && cond > cap; i--) if (kinds[i] === 'H' || kinds[i] === 'I' || kinds[i] === 'C') { kinds[i] = 'E'; cond--; }
+  const byDay = new Map(train.map((weekday, i) => [weekday, kinds[i] ?? 'S']));
   let cursor = state;
-  let n = 0;
   const days: WeekDayPlan[] = [];
   for (let i = 0; i < 7; i++) {
     const date = addDays(start, i);
-    if (!train.has(i)) { days.push({ date, weekday: i, rest: true, type: 'rest', minutes: 0 }); continue; }
-    const type = types[n % types.length];
-    n++;
-    const cardio = (CARDIO as readonly string[]).includes(type);
-    const doseMin = cardio ? cardioDose(cursor, date, type === 'ruck' ? 'ruck' : type === 'jog' ? 'jog' : 'run', minutes).minutes : minutes;
-    const built = daySession(d, p, cursor, date, type, minutes);
-    const session = built ? fitToDuration(built, minutes) : undefined;
+    const kind = byDay.get(i);
+    if (!kind) { days.push({ date, weekday: i, rest: true, type: 'rest', minutes: 0 }); continue; }
+    const type = dayType(p, kind, date);
+    const cardio = kind === 'E' || kind === 'L' || kind === 'I' || kind === 'R' || (CARDIO as readonly string[]).includes(type);
+    const dose = cardio ? cardioDose(cursor, date, type === 'ruck' || kind === 'L' ? 'ruck' : 'run', minutes, p.bags.find(b => b.weight > 0)?.weight ?? 0) : null;
+    const built = daySession(d, p, cursor, date, type, dose?.minutes ?? minutes, kind);
+    const session = built ? fitToDuration(built, dose?.minutes ?? minutes) : undefined;
+    if (session && deload) session.deload = true;
     if (session) cursor = withPlanned(cursor, date, session);
-    days.push({ date, weekday: i, rest: false, type, minutes: session?.minutes ?? doseMin, session });
+    days.push({ date, weekday: i, rest: false, type, minutes: session?.minutes ?? dose?.minutes ?? minutes, session });
   }
   return { weekStart: start, signature: settingsKey(p), days };
 }

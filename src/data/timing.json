@@ -1,8 +1,8 @@
 {
-  "note": "Placeholder timings. Replace these numbers with researched values. Duration choices and per-format lengths live only in this file.",
+  "note": "Duration chips and per-format default lengths. Block budgets and the 8% tolerance live in duration.json. Values follow the class shape in docs/research.md.",
   "durationOptions": [30, 45, 60],
   "defaultMinutes": 45,
-  "tolerance": 0.1,
+  "tolerance": 0.08,
   "warmupSec": 300,
   "cooldownSec": 180,
   "setupSec": 20,

@@ -1,0 +1,50 @@
+{
+  "note": "Session shape from class structure and warm-up guidance. Exact splits are a design choice so a requested length can be built, not only trimmed. Tolerance is max(3 min, 8%).",
+  "tolerancePct": 0.08,
+  "toleranceMin": 3,
+  "secPerRep": 3,
+  "secPerRepBallistic": 4,
+  "setupSec": 10,
+  "minSetSec": 30,
+  "transitionMin": 0.5,
+  "metconSetupMin": 1,
+  "minMinutes": 20,
+  "maxMinutes": 90,
+  "budgets": {
+    "S": {
+      "30": { "warmup": 5, "main": 15, "extra": 7, "cooldown": 3 },
+      "45": { "warmup": 8, "main": 20, "extra": 12, "cooldown": 5 },
+      "60": { "warmup": 10, "main": 26, "extra": 17, "cooldown": 7 }
+    },
+    "C": {
+      "30": { "warmup": 5, "main": 5, "extra": 17, "cooldown": 3 },
+      "45": { "warmup": 8, "main": 10, "extra": 22, "cooldown": 5 },
+      "60": { "warmup": 10, "main": 18, "extra": 25, "cooldown": 7 }
+    },
+    "I": {
+      "30": { "warmup": 8, "main": 17, "extra": 0, "cooldown": 5 },
+      "45": { "warmup": 10, "main": 28, "extra": 0, "cooldown": 7 },
+      "60": { "warmup": 10, "main": 40, "extra": 0, "cooldown": 10 }
+    },
+    "E": {
+      "30": { "warmup": 5, "main": 20, "extra": 0, "cooldown": 5 },
+      "45": { "warmup": 5, "main": 35, "extra": 0, "cooldown": 5 },
+      "60": { "warmup": 5, "main": 50, "extra": 0, "cooldown": 5 }
+    },
+    "H": {
+      "30": { "warmup": 6, "main": 21, "extra": 0, "cooldown": 3 },
+      "45": { "warmup": 8, "main": 32, "extra": 0, "cooldown": 5 },
+      "60": { "warmup": 10, "main": 43, "extra": 0, "cooldown": 7 }
+    },
+    "L": {
+      "30": { "warmup": 5, "main": 25, "extra": 0, "cooldown": 0 },
+      "45": { "warmup": 5, "main": 40, "extra": 0, "cooldown": 0 },
+      "60": { "warmup": 5, "main": 55, "extra": 0, "cooldown": 0 }
+    },
+    "R": {
+      "30": { "warmup": 0, "main": 25, "extra": 0, "cooldown": 0 },
+      "45": { "warmup": 0, "main": 25, "extra": 0, "cooldown": 0 },
+      "60": { "warmup": 0, "main": 30, "extra": 0, "cooldown": 0 }
+    }
+  }
+}

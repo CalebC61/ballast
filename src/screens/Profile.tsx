@@ -90,8 +90,12 @@ function PlanFields({ p, set }: { p: Profile; set: (patch: Partial<Profile>) => 
   const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   return (
     <>
+      <div className="field">Goal
+        <div className="seg">{([['General', 'general'], ['Strength', 'strength'], ['Hybrid', 'hybrid'], ['Ruck', 'ruck']] as const).map(([label, id]) => <button key={id} type="button" className={(p.goal ?? 'general') === id ? 'on' : ''} onClick={() => set({ goal: id })}>{label}</button>)}</div>
+      </div>
       <div className="field">Workout length
         <div className="seg">{TIMING.durationOptions.map(m => <button key={m} type="button" className={p.sessionMinutes === m ? 'on' : ''} onClick={() => set({ sessionMinutes: m })}>{m} min</button>)}</div>
+        <input type="number" min={20} max={90} value={p.sessionMinutes} onChange={e => { const n = Math.min(90, Math.max(20, +e.target.value || p.sessionMinutes)); set({ sessionMinutes: n }); }} />
       </div>
       <div className="field">Training days
         <div className="chips">{names.map((name, i) => <button key={name} type="button" className={days.includes(i) ? 'on' : ''} onClick={() => {
@@ -142,6 +146,10 @@ function Training() {
       {week && week.signature !== settingsKey(profile) && <button className="primary" onClick={() => { setWeek(regenerateRemaining(week, DATA, profile, state, todayDate())); }}>Rebuild the rest of this week</button>}
       <div className="field">Rest, main lifts (seconds)<input type="number" step={15} value={profile.restCompound ?? 120} onChange={e => set({ restCompound: +e.target.value })} /></div>
       <div className="field">Rest, accessories (seconds)<input type="number" step={15} value={profile.restAccessory ?? 90} onChange={e => set({ restAccessory: +e.target.value })} /></div>
+      <div className="field">Variety
+        <div className="seg">{([['Only my types', 'strict'], ['Mix in others', 'mix']] as const).map(([label, id]) => <button key={id} type="button" className={(profile.variety ?? 'strict') === id ? 'on' : ''} onClick={() => set({ variety: id })}>{label}</button>)}</div>
+      </div>
+      <label className="row"><input className="checky" type="checkbox" checked={!!profile.ruckConservative} onChange={e => set({ ruckConservative: e.target.checked })} /> Keep heavy rucks to about one every two weeks</label>
       <label className="row"><input className="checky" type="checkbox" checked={profile.unlockAdvanced} onChange={e => set({ unlockAdvanced: e.target.checked })} /> I can already do snatches, throws and overhead work safely</label>
       <div className="h3">Anything that hurts?</div>
       <div className="chips">{PAIN.map(a => <button key={a} className={profile.painAreas.includes(a) ? 'on' : ''} onClick={() => set({ painAreas: profile.painAreas.includes(a) ? profile.painAreas.filter(x => x !== a) : [...profile.painAreas, a] })}>{a}</button>)}</div>

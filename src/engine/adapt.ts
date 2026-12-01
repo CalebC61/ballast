@@ -1,12 +1,12 @@
 import type { AppState, Data, ItemResult, Profile, Session } from './types';
-import { addDays, eli, exById, ownedEquipment, withinCap } from './core';
+import { addDays, eli, exById, ownedEquipment } from './core';
+import { classifyJump } from './loadstep';
 import { progressWhenStrong } from '../progress';
 import { getProgram, programPosition, weekStart } from './program';
 
 /** Apply one finished session to the progression state (pure: returns new state). Appendix C rules. */
 export function adapt(d: Data, p: Profile, st: AppState, s: Session, results: ItemResult[]): AppState {
   const next: AppState = JSON.parse(JSON.stringify(st));
-  const cap = d.engine.eliCapPct;
   const [lo, hi] = getProgram(d, p).blocks.find(b => b.name === s.blockName)?.repRange ?? [8, 12];
   for (const res of results) {
     const item = s.items.find(i => i.exerciseId === res.exerciseId); if (!item) continue;
@@ -30,8 +30,13 @@ export function adapt(d: Data, p: Profile, st: AppState, s: Session, results: It
     } else if (rating === 'easy') {
       cur.tempo = false; cur.extraSets = 0;
       rungUp(cur);
-    } else if (rating === 'right' && done.every(x => x >= hi)) {
-      const heavier = ex.usesBag ? ownedEquipment(p, ex.needsHandles).find(l => l.weight > (item.load?.weight ?? 0) + 0.01 && withinCap(item.eli, eli(ex, l.weight, p.bodyweight, l.handles, d.factors), cap)) : undefined;
+    } else if (rating === 'right' && (done.every(x => x >= hi) || (done[done.length - 1] ?? 0) >= hi + 2)) {
+      const owned = ex.usesBag ? ownedEquipment(p, ex.needsHandles).filter(l => l.weight > (item.load?.weight ?? 0) + 0.01) : [];
+      const ranked = owned.map(l => ({ l, e: eli(ex, l.weight, p.bodyweight, l.handles, d.factors) })).sort((a, b) => a.l.weight - b.l.weight);
+      const candidate = ranked[0];
+      const jump = candidate && item.eli ? classifyJump(item.eli, candidate.e) : candidate ? 'ok' : 'block';
+      const heavier = candidate && jump !== 'block' ? candidate.l : undefined;
+      if (jump === 'big') cur.bigJump = true;
       const step = progressWhenStrong({
         reps: target, lo, hi, tempo: !!cur.tempo, extraSets: cur.extraSets ?? 0,
         rung: cur.rung, rungMax: lad.rungs.length - 1, anchor: !!item.anchor, heavier,

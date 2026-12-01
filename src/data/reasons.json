@@ -17,6 +17,10 @@
   "RETURN": "Welcome back: first session at reduced volume after time off.",
   "DELOAD": "Deload week: lighter on purpose; it does not count toward progression.",
   "SHORTENED": "Trimmed to fit your time: finisher first, never the anchor.",
+  "EXTENDED": "Lengthened so the session fills the time you asked for.",
+  "BIG_JUMP": "The next bag you own is a bigger step than 10%, and it is the only step available.",
+  "PREF_FALLBACK": "Your chosen type does not fit this slot, so the closest allowed session was used.",
+  "MAINTENANCE": "This pattern is at a maintenance dose for the time you have.",
   "EXCLUDED": "A move you excluded or flagged was replaced.",
   "RACE_SPECIFIC": "Race-specific work for your HYROX block."
 }

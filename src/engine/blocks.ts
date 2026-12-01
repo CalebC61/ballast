@@ -18,7 +18,8 @@ export function describeFormat(formatId: string, c: ClockCfg, nEx: number, round
     case 'strength': return { name: 'Straight sets', summary: `${rounds ?? ''} sets · rest ${rest}`.trim(), howTo: ['Do one set at the target reps.', 'Tap the check when done. Rest starts in the timer bar.', 'Start the next set when rest hits 0:00.'] };
     case 'superset': return { name: 'Superset', summary: `${rounds} rounds · rest ${rest} after each round`, howTo: [`Do one set of each exercise (${Array.from({ length: nEx }, (_, i) => `A${i + 1}`).join(' → ')}) back to back, no rest between them.`, `Then rest ${rest}. That is one round.`, `Repeat for ${rounds} rounds.`] };
     case 'flow': return { name: 'Warm-up flow', summary: `${rounds} easy rounds · about ${c.minutes} min`, howTo: [`Move through the list ${rounds} times at an easy pace with a light bag.`, 'No rest needed. Get warm and loose, not tired.'] };
-    case 'emom': case 'intervals': case 'deathby': return { name: 'EMOM', summary: `Every minute on the minute · ${c.minutes} min`, howTo: [
+    case 'intervals': return { name: 'Intervals', summary: `${c.work ?? 30}s hard / ${c.rest ?? 60}s easy`, howTo: ['Work for the hard interval, then ease off for the rest.', 'Keep the hard parts at an effort you could not hold a conversation through.', 'Stop if your form breaks. This is not a max-out.'] };
+    case 'emom': case 'deathby': return { name: 'EMOM', summary: `Every minute on the minute · ${c.minutes} min`, howTo: [
       'Start the timer. At the top of each minute, do the listed work.',
       nEx > 1 ? `Rotate through the ${nEx} movements: minute 1 = first, minute 2 = second, and so on, then repeat.` : 'Do the same work every minute.',
       'Rest for whatever is left of the minute. If you cannot finish inside the minute, cut reps next minute.'] };
@@ -31,10 +32,12 @@ export function describeFormat(formatId: string, c: ClockCfg, nEx: number, round
 }
 
 export function clockFor(formatId: string, minutes: number): ClockCfg {
-  if (['emom', 'intervals', 'deathby'].includes(formatId)) return { mode: 'emom', minutes, window: 60 };
+  if (formatId === 'deathby' || formatId === 'emom') return { mode: 'emom', minutes, window: 60 };
   if (formatId === 'e2mom') return { mode: 'emom', minutes, window: 120 };
   if (formatId === 'amrap' || formatId === 'density') return { mode: 'amrap', minutes };
-  if (formatId === 'tabata') { const rounds = Math.max(8, Math.round(minutes * 60 / 30)); return { mode: 'tabata', minutes, work: 20, rest: 10, rounds }; }
+  if (formatId === 'tabata') return { mode: 'tabata', minutes: Math.max(4, Math.min(minutes, 16)), work: 20, rest: 10, rounds: 8 };
+  if (formatId === 'intervals' || formatId === 'run_intervals' || formatId === 'ruck_intervals') return { mode: 'interval', minutes, work: 30, rest: 60, rounds: 6 };
+  if (formatId.startsWith('run_') || formatId.startsWith('ruck_')) return { mode: 'steady', minutes };
   return { mode: 'fortime', minutes };
 }
 

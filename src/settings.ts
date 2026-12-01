@@ -1,5 +1,7 @@
 import { DATA } from './engine/data';
 import type { Profile } from './engine/types';
+import { goalChips } from './engine/select';
+import { goalOf } from './engine/weekplan';
 import { TIMING } from './timing';
 
 export const CARDIO = ['run', 'jog', 'ruck'] as const;
@@ -30,8 +32,8 @@ export function trainingDaysOf(p: Profile) {
 
 export function preferredTypesOf(p: Profile) {
   const known = new Set<string>([...DATA.formats.map(f => f.id), ...CARDIO]);
-  const picked = (p.preferredTypes ?? []).filter(id => known.has(id));
-  return picked.length ? picked : [...DEFAULT_TYPES];
+  const picked = (p.preferredTypes ?? []).filter(id => known.has(id) || ['run', 'ruck', 'racesim', 'intervals', 'carries', 'ladder', 'complex'].includes(id));
+  return picked.length ? picked : goalChips(goalOf(p));
 }
 
 /** The only reader for training preferences. Screens should not invent a second copy. */
@@ -58,11 +60,11 @@ export function writeSettings(p: Profile, patch: Partial<Profile>): Profile {
     next.trainingDays = [...new Set(patch.trainingDays)].sort((a, b) => a - b);
     next.daysPerWeek = next.trainingDays.length;
   }
-  if (patch.sessionMinutes && !TIMING.durationOptions.includes(patch.sessionMinutes)) next.sessionMinutes = p.sessionMinutes;
+  if (patch.sessionMinutes && (patch.sessionMinutes < 20 || patch.sessionMinutes > 90)) next.sessionMinutes = p.sessionMinutes;
   return next;
 }
 
 export function settingsSignature(p: Profile) {
   const s = readSettings(p);
-  return `${s.programId}|${s.sessionMinutes}|${s.trainingDays.join(',')}|${s.preferredTypes.join(',')}`;
+  return `${s.programId}|${goalOf(p)}|${p.variety ?? 'strict'}|${s.sessionMinutes}|${s.trainingDays.join(',')}|${s.preferredTypes.join(',')}`;
 }

@@ -3,6 +3,7 @@ import { useApp } from '../ctx';
 import { DATA, buildSession, clockFor, exById, weekStart } from '../engine';
 import { Glyph, IconGear, Mark, Ring } from '../icons';
 import { cardioDose } from '../crosstalk';
+import { ruckPrescription } from '../engine/cardio';
 import { countWork, muscleLine, readinessScore, sessionFromPicks } from '../plan';
 import { readSettings } from '../settings';
 import { TIMING } from '../timing';
@@ -46,7 +47,9 @@ export function Train() {
   }
   function begin(kind: RunKind) {
     if (run) { go({ name: 'cardio' }); return; }
-    const owned = profile.bags.find(b => b.weight > 0)?.weight ?? 0;
+    const rx = ruckPrescription(profile);
+    const owned = kind === 'ruck' ? rx.load : (profile.bags.find(b => b.weight > 0)?.weight ?? 0);
+    if (kind === 'ruck' && rx.pack) toast({ text: 'No bag you own is under a third of your bodyweight. Use a pack at the suggested weight.' });
     const dose = kind === 'hiit' ? null : cardioDose(state, date, kind === 'ruck' ? 'ruck' : kind === 'jog' ? 'jog' : 'run', settings.sessionMinutes, owned);
     setRun({
       kind, startedAt: Date.now(), pausedAcc: 0, pauseAt: null, meters: 0,

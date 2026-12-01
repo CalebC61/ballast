@@ -1,11 +1,12 @@
-import type { AppState, Data, Exercise, Finisher, Profile, Readiness, Session, SessionItem, SessionKind } from './types';
+import type { AppState, Data, Exercise, Finisher, Profile, Readiness, Session, SessionCode, SessionItem, SessionKind, WorkoutBlock } from './types';
 import { buildBlocks } from './blocks';
 import { legCutFraction, LEG_PATTERNS } from '../crosstalk';
+import { fitSession } from './time';
 import { intensityOf, scaledSets } from '../readiness';
 import { addDays, daysBetween, eli, exById, hashSeed, ownedEquipment, rng, snapToBag } from './core';
 import { getProgram, programPosition, weekStart } from './program';
 
-export interface BuildOpts { date: string; readiness: Readiness; minutes: number; swaps?: Record<string, string>; extraExclude?: string[]; kind?: SessionKind; formatId?: string }
+export interface BuildOpts { date: string; readiness: Readiness; minutes: number; swaps?: Record<string, string>; extraExclude?: string[]; kind?: SessionKind; formatId?: string; code?: SessionCode }
 
 export function isEligible(ex: Exercise, p: Profile, st: AppState, date: string, readiness: Readiness, exclude: string[]): boolean {
   if (p.excluded.includes(ex.id) || exclude.includes(ex.id)) return false;
@@ -147,8 +148,26 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
   const anchor = items.find(i => i.anchor);
   const why = kind === 'wod' ? `${pos.block.name} block, week ${pos.week}: conditioning WOD. Warm up, then one ${d.formats.find(f => f.id === finisher?.formatId)?.name ?? ''} piece.` : `${pos.block.name} block, week ${pos.week}: ${tmpl.name}. ` + (anchor ? `${anchor.name} is your anchor${anchor.reasons.includes('REP_LADDER') ? ', one more rep than last time' : ''}. ` : '') +
     ([...new Set(reasons)].map(c => d.reasons[c]).filter(Boolean)[0] ?? `Leave ${pos.block.rir} in the tank on each set.`);
-  const base = { kind, date: o.date, dayName: kind === 'wod' ? 'WOD' : tmpl.name, programId: prog.id, blockName: pos.block.name, week: pos.week, deload: pos.block.deload, readiness: o.readiness, minutes: o.minutes, items, finisher, why, reasons: [...new Set(reasons)] };
-  return { ...base, blocks: buildBlocks(d, p, st, o, base, used) };
+  const code = o.code ?? (kind === 'wod' ? 'C' : 'S');
+  const base = { kind, code, date: o.date, dayName: kind === 'wod' ? 'WOD' : tmpl.name, programId: prog.id, blockName: pos.block.name, week: pos.week, deload: pos.block.deload, readiness: o.readiness, minutes: o.minutes, items, finisher, why, reasons: [...new Set(reasons)] };
+  return fitSession({ ...base, blocks: buildBlocks(d, p, st, o, base, used) }, o.minutes);
+}
+
+function shellBlock(id: string, kind: WorkoutBlock['kind'], formatId: string, minutes: number): WorkoutBlock {
+  return { id, kind, title: id, formatId, formatName: id, summary: '', howTo: [], clock: { mode: 'steady', minutes }, exercises: [] };
+}
+
+/** Build any session kind and fit it to the requested minutes. */
+export function buildPlanned(d: Data, p: Profile, st: AppState, o: { date: string; minutes: number; code: SessionCode; readiness?: Readiness }): Session {
+  const readiness = o.readiness ?? 'normal';
+  if (o.code === 'S' || o.code === 'C') return buildSession(d, p, st, { date: o.date, minutes: o.minutes, readiness, kind: o.code === 'C' ? 'wod' : 'full', code: o.code });
+  const formatId = o.code === 'H' ? 'racesim' : o.code === 'I' ? 'intervals' : o.code === 'L' ? 'ruck_long' : 'run_easy';
+  const draft: Session = {
+    kind: 'wod', code: o.code, date: o.date, dayName: o.code, programId: p.programId, blockName: 'Base', week: 1, deload: false,
+    readiness, minutes: o.minutes, items: [], why: '', reasons: [],
+    blocks: [shellBlock('warmup', 'warmup', 'flow', 5), shellBlock('main', 'main', formatId, 20), shellBlock('cooldown', 'cooldown', 'flow', 3)],
+  };
+  return fitSession(draft, o.minutes);
 }
 
 /** First-time ELI ceiling from experience: beginner 0.25, intermediate 0.35, advanced 0.5 of bodyweight-equivalent. */

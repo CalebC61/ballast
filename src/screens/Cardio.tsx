@@ -3,6 +3,7 @@ import { useApp } from '../ctx';
 import { clockFor, type LogEntry } from '../engine';
 import { IconBack } from '../icons';
 import { cardioDose } from '../crosstalk';
+import { ruckPrescription } from '../engine/cardio';
 import { formatDist, hms, kcalFor, loadChoices, paceText, xpFor } from '../plan';
 import { readSettings } from '../settings';
 import { runElapsed } from '../track';
@@ -23,7 +24,9 @@ export function Cardio() {
   })();
 
   function begin(kind: RunKind) {
-    const owned = profile.bags.find(b => b.weight > 0)?.weight ?? 0;
+    const rx = ruckPrescription(profile);
+    const owned = kind === 'ruck' ? rx.load : (profile.bags.find(b => b.weight > 0)?.weight ?? 0);
+    if (kind === 'ruck' && rx.pack) toast({ text: 'No bag you own is under a third of your bodyweight. Use a pack at the suggested weight.' });
     const dose = kind === 'hiit' ? null : cardioDose(state, todayDate(), kind === 'ruck' ? 'ruck' : 'run', readSettings(profile).sessionMinutes, owned);
     setRun({
       kind, startedAt: Date.now(), pausedAcc: 0, pauseAt: null, meters: 0,
