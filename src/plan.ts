@@ -277,7 +277,7 @@ export function weekDates(date: string) {
 
 export function logsThisWeek(state: AppState, date: string) {
   const days = new Set(weekDates(date));
-  return state.log.filter(l => days.has(l.date));
+  return state.log.filter(l => days.has(l.date.slice(0, 10)));
 }
 
 export function trainedDays(state: AppState, date: string) {
@@ -517,6 +517,52 @@ export function replaceAt(d: Data, p: Profile, st: AppState, session: Session, b
   }
   const fin = s.finisher?.items.find(i => i.exerciseId === oldId);
   if (fin) { fin.exerciseId = next.id; fin.name = next.name; fin.load = pr.load; }
+  return reindex(s);
+}
+
+/** Where Log Set goes next. Rest waits until the last move of a straight set or a pair. */
+export function nextAfterLog(count: number, ei: number, setIndex: number, sets: number[]): { nextEi: number; rest: boolean; done: boolean } {
+  const paired = count > 1;
+  const last = ei >= count - 1;
+  const moreRounds = sets.some(n => setIndex + 1 < n);
+  if (!paired) return { nextEi: ei, rest: true, done: setIndex + 1 >= (sets[ei] ?? 1) };
+  if (!last) return { nextEi: ei + 1, rest: false, done: false };
+  return { nextEi: moreRounds ? 0 : ei, rest: true, done: !moreRounds };
+}
+
+export function setBlockRest(session: Session, bi: number, sec: number): Session {
+  const s = structuredClone(session);
+  const b = s.blocks[bi];
+  if (!b) return s;
+  b.restSec = Math.max(0, Math.round(sec));
+  if (b.clock?.mode === 'rest') b.clock = { ...b.clock, minutes: b.restSec / 60 };
+  return s;
+}
+
+export function setExerciseWeight(session: Session, bi: number, ei: number, weight: number): Session {
+  const s = structuredClone(session);
+  const ex = s.blocks[bi]?.exercises[ei];
+  if (!ex) return s;
+  const w = Math.max(0, Math.round(weight));
+  ex.load = ex.load ? { ...ex.load, weight: w } : (w ? { bagId: 'custom', bagName: 'Load', weight: w, handles: true } : undefined);
+  return reindex(s);
+}
+
+export function setSetReps(session: Session, bi: number, ei: number, index: number, reps: number): Session {
+  const s = structuredClone(session);
+  const ex = s.blocks[bi]?.exercises[ei];
+  if (!ex) return s;
+  while (ex.reps.length < ex.sets) ex.reps.push(ex.reps[ex.reps.length - 1] ?? 8);
+  ex.reps[index] = Math.max(0, Math.round(reps));
+  return reindex(s);
+}
+
+export function removeSetAt(session: Session, bi: number, ei: number, index: number): Session {
+  const s = structuredClone(session);
+  const ex = s.blocks[bi]?.exercises[ei];
+  if (!ex || ex.sets <= 1) return s;
+  ex.reps.splice(index, 1);
+  ex.sets = Math.max(1, ex.reps.length);
   return reindex(s);
 }
 

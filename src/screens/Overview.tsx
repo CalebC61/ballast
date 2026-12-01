@@ -115,9 +115,10 @@ export function Overview() {
             );
           }
           return (
-            <div key={part.title} className={part.kind === 'superset' ? 'block ss' : 'block'} data-testid="part">
-              <div className="parthead" data-testid="part-title">{part.title}</div>
-              <p className="partline" data-testid="part-instruction">{part.instruction}{part.hint ? <span className="parthint">{part.hint}</span> : null}</p>
+            <div key={`${part.kind}-${part.title}-${part.blocks[0]?.bi ?? 0}`} className={part.kind === 'superset' ? 'block ss' : 'block'} data-testid="part">
+              {part.kind === 'warmup' ? null : <div className="parthead" data-testid="part-title">{part.title}</div>}
+              {part.kind === 'warmup' && <div className="between"><div className="parthead" data-testid="part-title">Warm-up</div><button className="linkish" onClick={() => setWarmOpen(false)}>Hide</button></div>}
+              <p className="partline" data-testid="part-instruction">{part.instruction}{part.hint && !part.instruction.toLowerCase().includes(part.hint.toLowerCase()) ? <span className="parthint"> · {part.hint}</span> : null}</p>
               {part.blocks.map(({ block, bi }) => {
                 const cards = block.exercises.map((ex, ei) => {
                 const idx = rows.findIndex(r => r.bi === bi && r.ei === ei);
@@ -144,10 +145,10 @@ export function Overview() {
                         window.addEventListener('pointerup', up);
                       }}>⋮⋮</button>
                     <Glyph exerciseId={ex.exerciseId} pattern={pat} size={48} name={ex.name} />
-                    <div className="mid" onClick={() => { setMenu({ bi, ei }); setPanel('root'); }} role="button">
+                    <button className="mid" data-testid="exercise-open" onClick={() => { setToday(t => t ? { ...t, openKey: `${block.id}:${ei}` } : t); go({ name: 'logging' }); }}>
                       <b>{ex.name}</b>
                       <div className="small muted">{item?.reasons.includes('TEMPO') ? 'Slow tempo' : ''}{item?.reasons.includes('LEGS_EASY') ? ' Easier today' : ''} {rising && <IconUp />}</div>
-                    </div>
+                    </button>
                     <Rx ex={ex} units={profile.units} hideSets={part.metcon} />
                     <button className="iconbtn" aria-label={`Options for ${ex.name}`} onClick={() => { setMenu({ bi, ei }); setPanel('root'); }}><IconDots /></button>
                   </div>

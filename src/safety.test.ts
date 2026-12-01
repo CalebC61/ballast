@@ -161,6 +161,7 @@ describe('readiness and duration', () => {
     const shorter = reshapeDuration(normal, 30, undefined);
     expect(shorter).not.toBe(normal);
     expect(shorter.minutes).toBeLessThan(normal.minutes);
+    expect(Math.abs(shorter.minutes - 30)).toBeLessThanOrEqual(1);
     expect(reshapeDuration(normal, 30, 123)).toBe(normal);
   });
 });

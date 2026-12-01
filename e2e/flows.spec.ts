@@ -262,6 +262,64 @@ test('the overview explains each part in plain language', async ({ page }) => {
   await expect(page.getByText(/\bA1\b/)).toHaveCount(0);
 });
 
+test('exercise detail edits sets, logs rest, and walks a superset', async ({ page }) => {
+  const load = { bagId: 'a', bagName: 'Sandbag', weight: 50, handles: true };
+  const session = {
+    kind: 'full', date: '2026-12-01', dayName: 'Detail', programId: 'hybrid', blockName: 'Test', week: 1, deload: false,
+    readiness: 'normal', minutes: 30, why: 'Straight sets, then a pair, so the detail screen can be checked.', reasons: [],
+    items: [{ slot: 'primary', exerciseId: 'front_loaded_squat', name: 'Squat A', ladder: 'squat', sets: 2, reps: [8, 8], dose: 'reps', load, reasons: [], anchor: true }],
+    blocks: [
+      { id: 'w', kind: 'warmup', title: 'Warm-up', formatId: 'flow', formatName: 'Warm-up', summary: 'easy', howTo: ['Move'], clock: { mode: 'countup', minutes: 4 }, exercises: [{ exerciseId: 'bear_crawl', name: 'Bear Crawl', sets: 1, reps: [8], dose: 'reps', cue: 'Crawl.' }] },
+      {
+        id: 'b', kind: 'main', title: 'Part 1 · Superset', formatId: 'superset', formatName: 'Superset', summary: 'pair', howTo: ['Pair'], clock: { mode: 'rest', minutes: 2 }, restSec: 120, rounds: 2,
+        exercises: [
+          { exerciseId: 'front_loaded_squat', name: 'Squat A', sets: 2, reps: [8, 8], dose: 'reps', load, cue: 'Sit tall.', tag: 'A1' },
+          { exerciseId: 'offset_carry', name: 'Offset Carry', sets: 2, reps: [1, 1], dose: 'distance', amount: 40, load, cue: 'Walk.', tag: 'A2' },
+        ],
+      },
+    ],
+  };
+  await page.evaluate(body => {
+    localStorage.setItem('ballast.today', JSON.stringify({ session: body, plan: body, results: {}, extraExclude: [], readiness: 'normal', minutes: 30, marks: {}, place: 'overview', origin: 'built' }));
+    location.assign('/?detail=1#overview');
+  }, session);
+  const later = page.getByTestId('backup-later');
+  if (await later.isVisible().catch(() => false)) await later.click();
+  await page.getByTestId('start-workout').click();
+  await leaveWarmup(page);
+  await expect(page.getByRole('button', { name: /40 m/ }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /40 reps/ })).toHaveCount(0);
+  await page.getByText('Squat A', { exact: true }).click();
+  await expect(page.getByTestId('exercise-detail')).toBeVisible();
+  await expect(page.getByTestId('rest-pill')).toHaveText('Rest 02:00');
+  await expect(page.getByTestId('pair-step')).toHaveText('A1 → A2');
+  await page.getByTestId('reps-cell').first().click();
+  await page.getByTestId('step-up').click();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByTestId('reps-cell').first()).toHaveText('9');
+  await page.getByTestId('load-cell').first().click();
+  await page.getByTestId('step-up').click();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByTestId('load-cell').first()).toHaveText('55');
+  await expect(page.getByTestId('set-row')).toHaveCount(2);
+  await page.getByTestId('add-set').click();
+  await expect(page.getByTestId('set-row')).toHaveCount(3);
+  await page.getByTestId('set-row').last().click({ button: 'right' });
+  await page.getByTestId('delete-set').click();
+  await expect(page.getByTestId('set-row')).toHaveCount(2);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').session.blocks[1].exercises[0].reps[0])).toBe(9);
+  await page.getByTestId('log-set').click();
+  await expect(page.getByRole('heading', { name: 'Offset Carry' })).toBeVisible();
+  await expect(page.getByTestId('rest-clock')).toHaveCount(0);
+  await page.getByTestId('log-set').click();
+  await expect(page.getByTestId('rest-clock')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Squat A' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByTestId('part-title')).toContainText('Superset');
+  await expect(page.locator('[data-phase="REST"]')).toBeVisible();
+  await expect(page.getByText('Warm-up', { exact: true })).toHaveCount(0);
+});
+
 test('the workout is still there after a reload', async ({ page }) => {
   await page.locator('[data-type="strength"]').first().click();
   await page.getByTestId('start-workout').click();

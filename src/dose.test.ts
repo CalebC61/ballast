@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockHead, doseParts, sessionParts, showsSetChips, workLine } from './plan';
+import { blockHead, doseParts, nextAfterLog, sessionParts, showsSetChips, workLine } from './plan';
 
 describe('row prescription', () => {
   it('splits sets from reps, distance, and time', () => {
@@ -9,6 +9,10 @@ describe('row prescription', () => {
     expect(doseParts({ sets: 1, reps: [1, 1], dose: 'distance', amount: '40 m', load: { weight: 50 } }).work).toBe('40 m');
     expect(doseParts({ sets: 3, reps: [1, 1, 1], dose: 'time', amount: 30 }).work).toBe('30 s');
     expect(workLine({ reps: [1, 1], dose: 'distance', amount: 40, load: { weight: 50 } }, [1, 1], 'lb')).toBe('40 m · 50 lb');
+    expect(nextAfterLog(1, 0, 0, [3])).toEqual({ nextEi: 0, rest: true, done: false });
+    expect(nextAfterLog(2, 0, 0, [2, 2])).toEqual({ nextEi: 1, rest: false, done: false });
+    expect(nextAfterLog(2, 1, 0, [2, 2])).toEqual({ nextEi: 0, rest: true, done: false });
+    expect(nextAfterLog(2, 1, 1, [2, 2])).toEqual({ nextEi: 1, rest: true, done: true });
   });
   it('uses set chips only for straight sets and supersets', () => {
     expect(showsSetChips({ kind: 'main', formatId: 'strength' })).toBe(true);

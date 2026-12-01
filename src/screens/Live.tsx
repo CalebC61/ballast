@@ -5,7 +5,7 @@ import { Linked } from '../Linked';
 import { DATA, addDays, elapsedSeconds, exById, fmtClock, fmtDown, metconScore, type BlockExercise, type WorkoutBlock } from '../engine';
 import { Glyph, IconBack, IconCheck, IconHeart } from '../icons';
 import {
-  defaultMark, findEx, firstWorkKey, historyFor, kcalFor, lighterLoad, loadChoices, prescribe, recommendations, removeAt, replaceAt, sessionParts, setExerciseLoad, setKey, setSets, showsSetChips, tally, weekday,
+  defaultMark, findEx, firstWorkKey, historyFor, kcalFor, lighterLoad, loadChoices, nextAfterLog, prescribe, recommendations, removeAt, removeSetAt, replaceAt, sessionParts, setBlockRest, setExerciseLoad, setExerciseWeight, setKey, setSetReps, setSets, showsSetChips, tally, weekday,
   type SetMark,
 } from '../plan';
 import { Rx } from '../Rx';
@@ -32,13 +32,13 @@ function applySetToggle(t: Today, block: WorkoutBlock, ei: number, i: number, re
   return { ...t, startedAt: logged ? (t.startedAt ?? Date.now()) : t.startedAt, marks, restUntil, restFor };
 }
 
-function SetChip({ n, on, reps, onToggle, onEdit }: { n: number; on: boolean; reps: number; onToggle: () => void; onEdit: () => void }) {
+function SetChip({ n, on, label, onToggle, onEdit }: { n: number; on: boolean; label: string; onToggle: () => void; onEdit: () => void }) {
   const timer = useRef<number | undefined>(undefined);
   const held = useRef(false);
   return (
     <button
       className={on ? 'setchip on' : 'setchip'}
-      aria-label={on ? `Undo set ${n}` : `Log set ${n}, ${reps} reps`}
+      aria-label={on ? `Undo set ${n}` : `Log set ${n}, ${label}`}
       onPointerDown={e => {
         e.stopPropagation();
         held.current = false;
@@ -66,7 +66,12 @@ export function Active() {
   const now = useNow(!!today?.startedAt);
   const session = today?.session;
   const parts = session ? sessionParts(session).filter(p => p.kind !== 'cooldown') : [];
-  const [pi, setPi] = useState(0);
+  const [pi, setPi] = useState(() => Math.max(0, today?.partAt ?? 0));
+  function goPart(n: number) {
+    const next = Math.max(0, Math.min(Math.max(0, parts.length - 1), n));
+    setPi(next);
+    setToday(t => t && t.partAt !== next ? { ...t, partAt: next } : t);
+  }
   const current = parts[Math.min(pi, Math.max(0, parts.length - 1))];
   const upcoming = parts[pi + 1];
   const work = parts.filter(p => p.kind !== 'warmup');
@@ -81,14 +86,14 @@ export function Active() {
   useEffect(() => {
     if (!today || !current || current.kind === 'warmup' || !upcoming) return;
     if (current.metcon) {
-      if (clock.view?.done && clock.label === current.title) setPi(p => Math.min(parts.length - 1, p + 1));
+      if (clock.view?.done && clock.label === current.title) goPart(Math.min(parts.length - 1, pi + 1));
       return;
     }
     const finished = current.blocks.every(({ block }) => block.exercises.every((ex, ei) => {
       if (!showsSetChips(block)) return true;
       return Array.from({ length: ex.sets }, (_, i) => readMark(today, ex, block.id, ei, i).logged).every(Boolean);
     }));
-    if (finished) setPi(p => Math.min(parts.length - 1, p + 1));
+    if (finished) goPart(Math.min(parts.length - 1, pi + 1));
   }, [today, current, upcoming, clock.view?.done, clock.label, parts.length]);
   if (!session || !today) return <div className="empty">Nothing is running. <button className="linkish" onClick={() => go({ name: 'train' })}>Train</button></div>;
   const elapsed = today.startedAt ? elapsedSeconds(today.startedAt, now, today.sessionPauseAt ?? null, today.sessionPausedAcc ?? 0) : 0;
@@ -98,7 +103,10 @@ export function Active() {
   const left = stats.planned - stats.logged;
 
   function open(block: WorkoutBlock, ei: number) {
-    setToday(t => t ? { ...t, openKey: `${block.id}:${ei}` } : t);
+    const idx = parts.findIndex(p => p.blocks.some(b => b.block.id === block.id));
+    const at = idx < 0 ? pi : idx;
+    setPi(at);
+    setToday(t => t ? { ...t, openKey: `${block.id}:${ei}`, partAt: at } : t);
     go({ name: 'logging' });
   }
   function onDelete(bi: number, ei: number, name: string) {
@@ -156,11 +164,11 @@ export function Active() {
       <div className="exlist">
         {current && (
           <div data-testid="part">
-            <div className="parthead" data-testid="part-progress">{current.kind === 'warmup' ? 'Warm-up' : `Part ${workAt} of ${work.length}`}</div>
-            <div className="parthead" data-testid="part-title">{current.title}</div>
-            <p className="partline" data-testid="part-instruction">{current.instruction}{current.hint ? <span className="parthint">{current.hint}</span> : null}</p>
+            {current.kind === 'warmup' ? <div className="parthead" data-testid="part-title">Warm-up</div> : <div className="parthead" data-testid="part-progress">Part {workAt} of {work.length}</div>}
+            {current.kind !== 'warmup' && <div className="parthead" data-testid="part-title">{current.title}</div>}
+            <p className="partline" data-testid="part-instruction">{current.instruction}{current.hint && !current.instruction.toLowerCase().includes(current.hint.toLowerCase()) ? <span className="parthint"> · {current.hint}</span> : null}</p>
             {upcoming && <p className="small muted" data-testid="up-next">Up next: {upcoming.title}</p>}
-            {current.kind === 'warmup' && upcoming && <button className="chip" data-testid="start-part" onClick={() => setPi(p => p + 1)}>Start {upcoming.title}</button>}
+            {current.kind === 'warmup' && upcoming && <button className="chip" data-testid="start-part" onClick={() => goPart(pi + 1)}>Start {upcoming.title}</button>}
           </div>
         )}
         {current?.blocks.map(({ block, bi }) => {
@@ -176,7 +184,7 @@ export function Active() {
                       {chips && (
                         <div className="setchips">
                           {marks.map((m, i) => (
-                            <SetChip key={i} n={i + 1} reps={m.reps} on={m.logged} onEdit={() => open(block, ei)} onToggle={() => {
+                            <SetChip key={i} n={i + 1} label={ex.dose === 'distance' ? `${m.reps} m` : ex.dose === 'time' ? `${m.reps} s` : `${m.reps} reps`} on={m.logged} onEdit={() => open(block, ei)} onToggle={() => {
                               const rest = block.restSec ?? profile.restAccessory ?? 90;
                               setToday(t => t ? applySetToggle(t, block, ei, i, rest) : t);
                             }} />
@@ -259,6 +267,9 @@ export function Logging() {
   const [showWarm, setShowWarm] = useState(true);
   const [showHist, setShowHist] = useState(false);
   const [loadsOpen, setLoadsOpen] = useState(route.name === 'logging' && route.focus === 'loads');
+  const [restOpen, setRestOpen] = useState(false);
+  const [armed, setArmed] = useState<number | null>(null);
+  const [edit, setEdit] = useState<{ i: number; field: 'reps' | 'load' } | null>(null);
   const key = today?.openKey || (session ? firstWorkKey(session) : '');
   const found = session ? findEx(session, key) : null;
   const ex = found?.ex;
@@ -281,93 +292,184 @@ export function Logging() {
   const marks = Array.from({ length: ex.sets }, (_, i) => readMark(today, ex, block.id, ei, i));
   const nextIdx = marks.findIndex(m => !m.logged);
 
-  function write(i: number, patch: Partial<SetMark>) {
-    const k = setKey(block!.id, ei, i);
+  function changeCell(i: number, field: 'reps' | 'load', dir: number) {
+    if (!today || !ex || !block) return;
+    const prev = readMark(today, ex, block.id, ei, i);
+    const k = setKey(block.id, ei, i);
+    if (field === 'reps') {
+      const reps = Math.max(0, prev.reps + dir);
+      setToday(t => t ? { ...t, marks: { ...t.marks, [k]: { ...readMark(t, ex, block.id, ei, i), reps } }, session: setSetReps(t.session, bi, ei, i, reps) } : t);
+    } else {
+      const step = profile.units === 'kg' ? 1 : 5;
+      const weight = Math.max(0, prev.weight + dir * step);
+      setToday(t => t ? { ...t, marks: { ...t.marks, [k]: { ...readMark(t, ex, block.id, ei, i), weight } }, session: setExerciseWeight(t.session, bi, ei, weight) } : t);
+    }
+  }
+  function logIndex(index: number) {
+    const step = nextAfterLog(block!.exercises.length, ei, index, block!.exercises.map(e => e.sets));
+    const warm = block!.kind === 'warmup';
+    const rest = block!.restSec ?? (block!.kind === 'main' ? profile.restCompound ?? 120 : profile.restAccessory ?? 90);
     setToday(t => {
-      if (!t || !ex) return t;
-      const prev = readMark(t, ex, block!.id, ei, i);
-      return { ...t, marks: { ...t.marks, [k]: { ...prev, ...patch } } };
+      if (!t || !ex || !block) return t;
+      const k = setKey(block.id, ei, index);
+      const prev = readMark(t, ex, block.id, ei, index);
+      const startRest = !warm && step.rest;
+      return {
+        ...t,
+        startedAt: t.startedAt ?? Date.now(),
+        marks: { ...t.marks, [k]: { ...prev, logged: true } },
+        openKey: `${block.id}:${step.nextEi}`,
+        restUntil: startRest ? Date.now() + rest * 1000 : undefined,
+        restFor: startRest ? ex.name : undefined,
+      };
     });
   }
   function logNext() {
     if (nextIdx < 0) { back(); return; }
-    const k = setKey(block!.id, ei, nextIdx);
-    const warm = block!.kind === 'warmup';
-    const rest = block!.restSec ?? profile.restAccessory ?? 90;
+    logIndex(nextIdx);
+  }
+  function completeAll() {
+    const pending = marks.map((m, i) => m.logged ? -1 : i).filter(i => i >= 0);
+    if (!pending.length) { back(); return; }
+    const last = pending[pending.length - 1];
     setToday(t => {
-      if (!t || !ex) return t;
-      const prev = readMark(t, ex, block!.id, ei, nextIdx);
-      return { ...t, startedAt: t.startedAt ?? Date.now(), marks: { ...t.marks, [k]: { ...prev, logged: true } }, restUntil: warm ? t.restUntil : Date.now() + rest * 1000, restFor: warm ? t.restFor : ex.name };
+      if (!t || !ex || !block) return t;
+      const marksNext = { ...t.marks };
+      for (const i of pending) {
+        const k = setKey(block.id, ei, i);
+        marksNext[k] = { ...readMark(t, ex, block.id, ei, i), logged: true };
+      }
+      const step = nextAfterLog(block.exercises.length, ei, last, block.exercises.map(e => e.sets));
+      const warm = block.kind === 'warmup';
+      const rest = block.restSec ?? profile.restAccessory ?? 90;
+      return {
+        ...t,
+        startedAt: t.startedAt ?? Date.now(),
+        marks: marksNext,
+        openKey: `${block.id}:${step.nextEi}`,
+        restUntil: !warm && step.rest ? Date.now() + rest * 1000 : t.restUntil,
+        restFor: !warm && step.rest ? ex.name : t.restFor,
+      };
     });
+  }
+  function dropSet(index: number) {
+    setToday(t => {
+      if (!t || !ex || !block) return t;
+      const session = removeSetAt(t.session, bi, ei, index);
+      const marksNext = { ...t.marks };
+      const kept = [];
+      for (let i = 0; i < ex.sets; i++) {
+        if (i === index) continue;
+        kept.push(readMark(t, ex, block.id, ei, i));
+      }
+      for (let i = 0; i < ex.sets; i++) delete marksNext[setKey(block.id, ei, i)];
+      kept.forEach((m, i) => { marksNext[setKey(block.id, ei, i)] = m; });
+      return { ...t, session, marks: marksNext };
+    });
+    setArmed(null);
   }
   function shiftRest(delta: number) {
     setToday(t => t?.restUntil ? { ...t, restUntil: t.restUntil + delta } : t);
   }
 
-  const unit = ex.dose === 'distance' ? 'm' : ex.dose === 'time' ? 'sec' : (ex.load ? profile.units : `Added ${profile.units}`);
+  const editable = showsSetChips(block);
+  const unit = ex.dose === 'distance' ? 'm' : ex.dose === 'time' ? 's' : profile.units;
+  const restSec = block.restSec ?? (block.kind === 'main' ? profile.restCompound ?? 120 : 90);
+  const pair = editable && block.exercises.length > 1;
+  const tag = (n: number) => block.exercises[n]?.tag || `A${n + 1}`;
+  const light = lighterLoad(profile, !!lib?.needsHandles, ex.load?.weight ?? 0);
+  const editing = edit ? marks[edit.i] : undefined;
   return (
-    <div>
-      <div className="top">
-        <button className="back" aria-label="Back" onClick={back}><IconBack /></button>
-        <h1 style={{ fontSize: 22 }}>{ex.name}</h1>
-        <span className="grow" />
-        <button className="iconbtn" aria-label="Favorite" onClick={() => setProfile(p => ({ ...p, favorites: fav ? (p.favorites ?? []).filter(id => id !== ex.exerciseId) : [...(p.favorites ?? []), ex.exerciseId] }))}><IconHeart on={fav} /></button>
+    <div data-testid="exercise-detail">
+      <div className="detailhero">
+        <Glyph exerciseId={ex.exerciseId} pattern={lib?.pattern} size={220} name={ex.name} />
+        <div className="top detailbar">
+          <button className="back" aria-label="Back" onClick={back}><IconBack /></button>
+          <span className="grow" />
+          <button className="iconbtn" aria-label="Favorite" onClick={() => setProfile(p => ({ ...p, favorites: fav ? (p.favorites ?? []).filter(id => id !== ex.exerciseId) : [...(p.favorites ?? []), ex.exerciseId] }))}><IconHeart on={fav} /></button>
+        </div>
       </div>
-      <div className="hero-media" style={{ height: 200, borderRadius: 18 }}><Glyph exerciseId={ex.exerciseId} pattern={lib?.pattern} size={180} /></div>
+      <h1 style={{ fontSize: 28, margin: '12px 0 4px' }}>{ex.name}</h1>
+      {pair && <p className="pairline" data-testid="pair-step">{block.exercises.map((_, n) => tag(n)).join(' → ')}</p>}
       <div className="pills">
-        <button onClick={() => document.getElementById('form')?.scrollIntoView({ behavior: 'smooth' })}>Form</button>
-        <button onClick={() => setToday(t => t ? { ...t, restUntil: Date.now() + (block.restSec ?? 90) * 1000, restFor: ex.name } : t)}>Rest {fmt(block.restSec ?? 90)}</button>
-        <button onClick={() => setLoadsOpen(true)}>Loads</button>
-        <button onClick={() => setShowHist(v => !v)}>History</button>
+        {editable && <button data-testid="rest-pill" onClick={() => setRestOpen(true)}>Rest {String(Math.floor(restSec / 60)).padStart(2, '0')}:{String(restSec % 60).padStart(2, '0')}</button>}
+        {lib && <a className="pilllink" data-testid="video-pill" href={demoUrl(lib)} target="_blank" rel="noreferrer">Video</a>}
+        <button data-testid="history-pill" onClick={() => setShowHist(v => !v)}>History</button>
       </div>
-      {showHist && <div className="card hist">{hist.length === 0 && <div className="muted">No history yet.</div>}{hist.slice(0, 6).map(h => <div key={h.date}><span>{h.date}</span><span>{h.weight ? `${h.weight} ${profile.units}` : ''} {h.reps.join('-')} {h.rating ?? ''}</span></div>)}</div>}
-      {ex.load && showWarm && block.kind === 'main' && (
-        <div className="card">
-          <div className="between"><b>Warm-up sets</b><button className="linkish" onClick={() => setShowWarm(false)}>Hide</button></div>
-          <p className="small muted">Easy passes at a lighter load. They are not saved as working sets.</p>
-          {(() => {
-            const light = lighterLoad(profile, !!lib?.needsHandles, ex.load?.weight ?? 0);
-            if (!light) return <p className="small muted">Empty hands. The only load you own is the working weight.</p>;
-            return <div className="between"><span>Easy</span><b>{Math.max(1, Math.round((ex.reps[0] ?? 8) * 0.6))} × {light.weight} {profile.units}</b></div>;
-          })()}
+      {showHist && <div className="card hist" data-testid="history">{hist.length === 0 && <div className="muted">No history yet.</div>}{hist.slice(0, 4).map(h => <div key={h.date}><span>{h.date}</span><span>{h.weight ? `${h.weight} ${profile.units}` : ''} {h.reps.join('-')} {h.rating ?? ''}</span></div>)}</div>}
+      {!editable && (
+        <div data-testid="readonly-detail">
+          <Rx ex={ex} units={profile.units} />
+          <p className="note">{ex.cue}</p>
         </div>
       )}
-      {!showWarm && <button className="linkish" onClick={() => setShowWarm(true)}>Show warm-up sets</button>}
-      <div className="h3">Working sets</div>
-      <div className="stable">
-        <div className="shead"><span>Set</span><span>{ex.dose === 'reps' ? 'Reps' : 'Work'}</span><span>{unit}</span></div>
-        {marks.map((m, i) => {
-          const k = setKey(block.id, ei, i);
-          return (
-            <div key={k} className={`srow ${m.logged ? 'done' : ''} ${today.drops?.[k] ? 'drop' : ''}`}>
-              <button className="snum" aria-label={m.logged ? 'Logged' : `Set ${i + 1}`} onClick={() => write(i, { logged: !m.logged })}>{m.logged ? <IconCheck /> : i + 1}</button>
-              <input inputMode="numeric" aria-label="Reps" value={m.reps} onChange={e => write(i, { reps: +e.target.value })} />
-              <input inputMode="decimal" aria-label="Load" value={m.weight} onChange={e => write(i, { weight: +e.target.value })} />
+      {editable && (
+        <>
+          <div className="between"><b>Warm-up sets</b><button className="linkish" data-testid="warmup-toggle" onClick={() => setShowWarm(v => !v)}>{showWarm ? 'Hide' : 'Show'}</button></div>
+          {showWarm && (
+            <div className="card" data-testid="warmup-sets">
+              <p className="small muted">Easy passes. They are not saved as working sets.</p>
+              {light
+                ? [0.6, 0.8].map((p, i) => <div key={i} className="between"><span>Set {i + 1}</span><b>{Math.max(1, Math.round((ex.reps[0] ?? 8) * 0.6))} × {Math.max(1, Math.round(light.weight * p))} {profile.units}</b></div>)
+                : <p className="small muted">Empty hands. The only load you own is the working weight.</p>}
             </div>
-          );
-        })}
-        <button className="addset" onClick={() => setToday(t => t ? { ...t, session: setSets(t.session, bi, ei, ex.sets + 1) } : t)}>+ Add set</button>
-      </div>
-      <p id="form" className="note">{ex.cue}</p>
-      {lib && <p className="small"><a className="neon" href={demoUrl(lib)} target="_blank" rel="noreferrer">Watch demo</a></p>}
-      <label className="field">Notes
-        <textarea value={today.notes?.[ex.exerciseId] ?? ''} onChange={e => setToday(t => t ? { ...t, notes: { ...t.notes, [ex.exerciseId]: e.target.value } } : t)} placeholder="Anything to remember" />
-      </label>
-      <div className="dock">
-        {resting ? (
-          <div className="restbar">
-            <button onClick={() => shiftRest(-15_000)}>-15s</button>
-            <b>REST {fmt(restLeft)}</b>
-            <button onClick={() => shiftRest(15_000)}>+15s</button>
-            <button aria-label="Stop rest" onClick={() => setToday(t => t ? { ...t, restUntil: undefined } : t)}>■</button>
+          )}
+          <div className="h3">Working sets</div>
+          <div className="stable">
+            <div className="shead"><span>Set</span><span>{ex.dose === 'reps' ? 'Reps' : 'Work'}</span><span>{unit}</span></div>
+            {marks.map((m, i) => (
+              <div key={setKey(block.id, ei, i)} className={`srow ${m.logged ? 'done' : ''}`} data-testid="set-row"
+                onContextMenu={e => { e.preventDefault(); setArmed(i); }}>
+                <button className="snum" data-testid="set-num" aria-label={`Set ${i + 1}`}
+                  onPointerDown={() => { const id = window.setTimeout(() => setArmed(i), 450); (window as unknown as { _arm?: number })._arm = id; }}
+                  onPointerUp={() => window.clearTimeout((window as unknown as { _arm?: number })._arm)}
+                  onClick={() => setArmed(armed === i ? null : i)}
+                >{m.logged ? <IconCheck /> : i + 1}</button>
+                <button className="cell reps" data-testid="reps-cell" aria-label={`Reps for set ${i + 1}`} onClick={() => setEdit({ i, field: 'reps' })}>{m.reps}</button>
+                <button className="cell load" data-testid="load-cell" aria-label={`Load for set ${i + 1}`} onClick={() => setEdit({ i, field: 'load' })}>{m.weight || '—'}</button>
+                {armed === i && <button className="danger" data-testid="delete-set" onClick={() => dropSet(i)}>Delete set</button>}
+              </div>
+            ))}
+            <button className="addset" data-testid="add-set" onClick={() => setToday(t => t ? { ...t, session: setSets(t.session, bi, ei, ex.sets + 1) } : t)}>+ Add Set</button>
           </div>
-        ) : (
-          <>
-            <button className="logset" data-testid="log-set" onClick={logNext}>{nextIdx < 0 ? 'Done' : 'Log set'}</button>
-            <button className="round" aria-label="Log set" onClick={logNext}><IconCheck /></button>
-          </>
-        )}
-      </div>
+          <label className="field">Notes
+            <textarea data-testid="exercise-notes" value={today.notes?.[ex.exerciseId] ?? ''} onChange={e => setToday(t => t ? { ...t, notes: { ...t.notes, [ex.exerciseId]: e.target.value } } : t)} placeholder="Anything to remember" />
+          </label>
+        </>
+      )}
+      {editable && (
+        <div className="dock">
+          {resting ? (
+            <div className="restbar" data-testid="rest-clock">
+              <button onClick={() => shiftRest(-15_000)}>-15s</button>
+              <b>REST {fmt(restLeft)}</b>
+              <button onClick={() => shiftRest(15_000)}>+15s</button>
+              <button aria-label="Stop rest" onClick={() => setToday(t => t ? { ...t, restUntil: undefined } : t)}>■</button>
+            </div>
+          ) : (
+            <>
+              <button className="logset" data-testid="log-set" onClick={logNext}>{nextIdx < 0 ? 'Done' : 'Log Set'}</button>
+              <button className="round" data-testid="complete-all" aria-label="Complete all sets" onClick={completeAll}><IconCheck /></button>
+            </>
+          )}
+        </div>
+      )}
+      {restOpen && (
+        <Sheet title="Rest" onClose={() => setRestOpen(false)}>
+          <div className="chips">{[30, 60, 90, 120, 180].map(s => (
+            <button key={s} className={restSec === s ? 'on' : ''} onClick={() => { setToday(t => t ? { ...t, session: setBlockRest(t.session, bi, s) } : t); setRestOpen(false); }}>{fmt(s)}</button>
+          ))}</div>
+        </Sheet>
+      )}
+      {edit && editing && (
+        <Sheet title={edit.field === 'reps' ? (ex.dose === 'reps' ? 'Reps' : 'Work') : `Load (${unit})`} onClose={() => setEdit(null)}>
+          <div className="stepper">
+            <button data-testid="step-down" onClick={() => changeCell(edit.i, edit.field, -1)}>-</button>
+            <b data-testid="edit-value">{edit.field === 'reps' ? editing.reps : editing.weight}</b>
+            <button data-testid="step-up" onClick={() => changeCell(edit.i, edit.field, 1)}>+</button>
+          </div>
+        </Sheet>
+      )}
       {loadsOpen && (
         <Sheet title="Your loads" onClose={() => setLoadsOpen(false)}>
           <p className="note">Pick a sandbag or kettlebell you own. Ballast will not invent a weight you do not have.</p>

@@ -35,6 +35,8 @@ export interface Today {
   score?: string;
   marks?: Record<string, SetMark>;
   openKey?: string;
+  /** Live part index, so Back from an exercise returns to that part. */
+  partAt?: number;
   restUntil?: number;
   restFor?: string;
   notes?: Record<string, string>;

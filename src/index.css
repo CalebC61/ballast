@@ -24,7 +24,7 @@ input, select, textarea { background: #242428; border: 0; border-radius: 12px; p
 input[type="checkbox"] { width: auto; padding: 0; accent-color: var(--acc); }
 button { cursor: pointer; }
 .app { max-width: 480px; margin: 0 auto; min-height: 100dvh; background: var(--bg); position: relative; }
-.pad { padding: 14px 16px 168px; }
+.pad { padding: 14px 16px 240px; }
 .top { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .sessionclock { text-align: right; line-height: 1.05; }
 .sessionclock span { display: block; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mut); font-weight: 800; }
@@ -39,7 +39,7 @@ button { cursor: pointer; }
 .small { font-size: 13px; }
 .neon { color: var(--acc); }
 .daybar { display: flex; gap: 4px; margin: 8px 0 12px; }
-.daybar button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--mut); font-size: 12px; font-weight: 800; padding: 4px 0; }
+.daybar button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--mut); font-size: 12px; font-weight: 800; padding: 8px 0; min-height: 44px; min-width: 44px; }
 .daybar button.sel { color: #fff; }
 .daybar i { display: block; width: 100%; height: 8px; border-radius: 99px; background: #242428; }
 .daybar i.on { background: var(--acc); }
@@ -79,6 +79,8 @@ button.exrow { text-align: left; width: 100%; }
 .exlist { display: flex; flex-direction: column; gap: 8px; }
 .exrow { background: var(--card); border-radius: 16px; padding: 10px; }
 .exrow .mid, .face .mid, .item .mid { flex: 1; min-width: 0; }
+button.mid { text-align: left; padding: 0; min-height: 44px; }
+.srow > .danger { grid-column: 1 / -1; min-height: 44px; font-weight: 800; text-align: left; }
 .exrow b, .face b { display: block; font-size: 15px; }
 .block { margin-top: 8px; }
 .blockhead, .parthead { margin: 14px 0 2px; font-size: 16px; font-weight: 800; letter-spacing: -0.02em; color: var(--fg); }
@@ -208,7 +210,18 @@ textarea { min-height: 72px; resize: vertical; }
 }
 .pills { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 8px 0; }
 .pills::-webkit-scrollbar { display: none; }
-.pills button { border: 0; background: #242428; color: #eee; border-radius: 999px; padding: 8px 14px; white-space: nowrap; font-size: 13px; font-weight: 700; min-height: 44px; }
+.pills button, .pills a, .pilllink { border: 0; background: #242428; color: #eee; border-radius: 999px; padding: 8px 14px; white-space: nowrap; font-size: 13px; font-weight: 700; min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
+.detailhero { position: relative; height: 220px; border-radius: 18px; overflow: hidden; background: #141416; }
+.detailhero .moveart, .detailhero .pattern-icon { width: 100%; height: 220px; border-radius: 0; }
+.detailbar { position: absolute; inset: 8px 8px auto 8px; }
+.pairline { margin: 0 0 8px; font-weight: 800; letter-spacing: 0.04em; color: var(--acc); }
+.cell { min-height: 56px; border-radius: 12px; background: #242428; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.cell.reps { color: #00D4FF; }
+.cell.load { color: #fff; }
+.snum { color: #ffb020; background: #2a2114; }
+.stepper { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 12px 0 8px; }
+.stepper button { width: 64px; height: 64px; border-radius: 18px; background: #242428; font-size: 32px; font-weight: 800; }
+.stepper b { font-size: 40px; min-width: 88px; text-align: center; font-variant-numeric: tabular-nums; }
 .search { margin: 8px 0; }
 .score { font-weight: 800; color: var(--acc); }
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }

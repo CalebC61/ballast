@@ -66,13 +66,18 @@ export function Profile() {
         <div className="stats" style={{ marginTop: 12 }}>
           <div className="stat"><span>This week</span><b>{week}/{profile.daysPerWeek}</b></div>
           <div className="stat"><span>Bags</span><b>{profile.bags.length}</b></div>
+          <div className="stat"><span>KB bags</span><b data-testid="kb-bag-count">{(profile.kbSandbags ?? []).length}</b></div>
           <div className="stat"><span>Bells</span><b>{profile.kettlebells.length}</b></div>
         </div>
       </div>
       <div className="field">Units
         <div className="seg">{(['lb', 'kg'] as const).map(u => <button key={u} className={profile.units === u ? 'on' : ''} onClick={() => setProfile(p => p.units === u ? p : { ...p, units: u, bodyweight: conv(p.bodyweight, u), bags: p.bags.map(b => ({ ...b, weight: conv(b.weight, u), minFill: b.minFill != null ? conv(b.minFill, u) : undefined, maxFill: b.maxFill != null ? conv(b.maxFill, u) : undefined, step: b.step ? conv(b.step, u) : b.step })), kettlebells: p.kettlebells.map(k => ({ ...k, weight: conv(k.weight, u) })), kbSandbags: (p.kbSandbags ?? []).map(k => ({ ...k, weight: conv(k.weight, u) })) })}>{u}</button>)}</div>
       </div>
-      <button className="item" onClick={() => go({ name: 'profile', section: 'gear' })}><div className="mid"><b>Sandbags and kettlebells</b><div className="small muted">{profile.bags.map(b => b.name).filter(Boolean).join(', ') || 'Add what you own'}</div></div></button>
+      <button className="item" onClick={() => go({ name: 'profile', section: 'gear' })}><div className="mid"><b>Sandbags and kettlebells</b><div className="small muted" data-testid="gear-summary">{[
+        ...profile.bags.map(b => b.weight ? `${b.name || 'Sandbag'} ${b.weight} ${profile.units}` : (b.name || 'Sandbag')),
+        ...(profile.kbSandbags ?? []).filter(k => k.weight > 0).map(k => `Kettlebell sandbag ${k.weight} ${profile.units}`),
+        ...profile.kettlebells.filter(k => k.weight > 0).map(k => `Kettlebell ${k.weight} ${profile.units}`),
+      ].join(' · ') || 'Add what you own'}</div></div></button>
       <button className="item" onClick={() => go({ name: 'profile', section: 'training' })}><b>Training</b><span className="small muted">{({ general: 'General', strength: 'Strength', hybrid: 'Hybrid', ruck: 'Ruck' } as Record<string, string>)[profile.goal ?? 'general']}</span></button>
       <button className="item" onClick={async () => {
         if (profile.notify) { setProfile(p => ({ ...p, notify: false })); return; }

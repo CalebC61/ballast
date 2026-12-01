@@ -105,7 +105,8 @@ function bumpSets(session: Session, delta: number) {
   const ordered = delta > 0 ? blocks : [...blocks].reverse();
   for (const b of ordered) {
     for (const ex of b.exercises) {
-      const cap = delta > 0 ? 8 : 2;
+      const floor = 1;
+      const cap = delta > 0 ? 8 : floor;
       if (delta > 0 && ex.sets >= cap) continue;
       if (delta < 0 && ex.sets <= cap) continue;
       ex.sets += delta;
@@ -150,7 +151,7 @@ function landOnTarget(s: Session, target: number) {
     const blocks = flex();
     const b = blocks[blocks.length - 1];
     if (!b) return;
-    const floor = b.kind === 'warmup' ? 3 : 2;
+    const floor = b.kind === 'warmup' ? 2 : 1;
     const next = Math.round((b.clock.minutes + delta) * 10) / 10;
     const clamped = Math.max(floor, Math.min(15, next));
     b.clock = { ...b.clock, minutes: clamped };
@@ -158,7 +159,7 @@ function landOnTarget(s: Session, target: number) {
       const other = blocks.find(x => x !== b);
       if (!other) return;
       const rest = target - modelMinutes(s);
-      const n2 = Math.max(other.kind === 'warmup' ? 3 : 2, Math.min(15, Math.round((other.clock.minutes + rest) * 10) / 10));
+      const n2 = Math.max(other.kind === 'warmup' ? 2 : 1, Math.min(15, Math.round((other.clock.minutes + rest) * 10) / 10));
       other.clock = { ...other.clock, minutes: n2 };
       return;
     }

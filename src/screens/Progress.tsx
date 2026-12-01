@@ -15,12 +15,11 @@ export function Progress() {
   const xp = totalXp(state);
   const lvl = levelFromXp(xp);
   const days = weekDates(date);
-  const logged = new Set(state.log.map(l => l.date));
+  const logged = new Set(state.log.map(l => l.date.slice(0, 10)));
   const muscles = setsByMuscle(state, date);
   const latest = [...state.log].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
   const planned = week?.days.filter(d => !d.rest) ?? [];
-  const doneDays = planned.filter(d => state.log.some(l => l.date.slice(0, 10) === d.date)).length;
-  const weekCount = planned.length ? doneDays : logsThisWeek(state, date).length;
+  const weekCount = logsThisWeek(state, date).length;
   const weekGoal = planned.length || goal;
   const [levelOpen, setLevelOpen] = useState(false);
   const [muscle, setMuscle] = useState<string | null>(null);

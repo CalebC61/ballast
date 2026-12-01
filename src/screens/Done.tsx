@@ -33,9 +33,13 @@ export function Save() {
     const xp = xpFor(Math.max(stats.logged, clock.rounds || today!.rounds || 0), stats.volume, savedMinutes);
     const id = newId();
     const session = { ...today!.session, dayName: name.trim() || 'Workout', date, minutes: savedMinutes };
+    const note = Object.entries(today!.notes ?? {}).filter(([, v]) => v.trim()).map(([id, v]) => {
+      const named = session.items.find(i => i.exerciseId === id)?.name ?? id;
+      return `${named}: ${v.trim()}`;
+    }).join('\n');
     const entry: LogEntry = {
       id, date, kind: 'session', session, results, title: session.dayName, volume: stats.volume, kcal, xp, seconds, sets: Math.max(stats.logged, clock.rounds || today!.rounds || 0),
-      finisherScore: score,
+      finisherScore: score, note: note || undefined,
     };
     const adapted = adapt(DATA, profile, state, session, results);
     const workouts = fav
