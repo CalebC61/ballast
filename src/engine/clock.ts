@@ -21,8 +21,10 @@ export function metconScore(c: ClockCfg, elapsed: number, rounds: number, extra 
   const t = Math.max(0, elapsed - ready);
   if (c.mode === 'fortime') {
     const cap = c.minutes * 60;
-    if (t >= cap - 0.05) return extra > 0 ? `Cap ${fmtClock(cap)} + ${extra} reps` : `Cap ${fmtClock(cap)}`;
-    return rounds > 0 ? `${fmtClock(t)} · ${rounds} rounds` : fmtClock(t);
+    const roundsBit = rounds > 0 ? ` · ${rounds} rounds` : '';
+    const repsBit = extra > 0 ? ` + ${extra} reps` : '';
+    if (t >= cap - 0.05) return `Cap ${fmtClock(cap)}${roundsBit}${repsBit}`;
+    return rounds > 0 ? `${fmtClock(t)}${roundsBit}` : fmtClock(t);
   }
   if (c.mode === 'amrap') {
     const partial = extra > 0 ? ` + ${extra}` : '';

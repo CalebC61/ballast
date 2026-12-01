@@ -1,5 +1,5 @@
 import type { AppState, Data, Exercise, Finisher, Profile, Readiness, Session, SessionCode, SessionItem, SessionKind, WorkoutBlock } from './types';
-import { buildBlocks } from './blocks';
+import { buildBlocks, describeFormat } from './blocks';
 import { legCutFraction, LEG_PATTERNS } from '../crosstalk';
 import { fitSession } from './time';
 import { coachNote } from './coach';
@@ -7,7 +7,7 @@ import { intensityOf, scaledSets } from '../readiness';
 import { addDays, daysBetween, eli, exById, hashSeed, ownedEquipment, rng, snapToBag } from './core';
 import { getProgram, programPosition, weekStart } from './program';
 
-export interface BuildOpts { date: string; readiness: Readiness; minutes: number; swaps?: Record<string, string>; extraExclude?: string[]; kind?: SessionKind; formatId?: string; code?: SessionCode; seed?: number }
+export interface BuildOpts { date: string; readiness: Readiness; minutes: number; swaps?: Record<string, string>; extraExclude?: string[]; kind?: SessionKind; formatId?: string; code?: SessionCode; seed?: number; bare?: boolean }
 
 export function isEligible(ex: Exercise, p: Profile, st: AppState, date: string, readiness: Readiness, exclude: string[]): boolean {
   if (p.excluded.includes(ex.id) || exclude.includes(ex.id)) return false;
@@ -116,7 +116,7 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
   const has = (pat: string) => items.some(i => exById(d, i.exerciseId)?.pattern === pat) || (weekly[pat] ?? 0) > 0;
   if (kind === 'full') for (const must of ['pull', 'carry', 'core']) if (!has(must)) { const it = pickFromPattern(must, must); if (it) { it.reasons.push('WEEKLY_MUST'); items.push(it); } }
 
-  if (kind === 'wod' && o.minutes >= 40) {
+  if (kind === 'wod' && o.minutes >= 40 && !o.bare) {
     const primers = o.minutes >= 80 ? ['squat', 'pull', 'hinge', 'core'] : o.minutes >= 55 ? ['squat', 'pull', 'hinge'] : ['squat', 'pull'];
     for (const pat of primers) {
       const it = pickFromPattern(pat, 'primer');
@@ -168,8 +168,23 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
   const code = o.code ?? (kind === 'wod' ? 'C' : 'S');
   const base = { kind, code, date: o.date, dayName: kind === 'wod' ? 'WOD' : tmpl.name, programId: prog.id, blockName: pos.block.name, week: pos.week, deload: pos.block.deload, readiness: o.readiness, minutes: o.minutes, items, finisher, why, reasons: [...new Set(reasons)] };
   const fitted = fitSession({ ...base, blocks: buildBlocks(d, p, st, o, base, used) }, o.minutes);
+  for (const b of fitted.blocks) {
+    const rounds = b.rounds ?? b.clock.rounds ?? (b.formatId === 'flow' ? (b.kind === 'cooldown' ? 1 : 2) : undefined);
+    const info = describeFormat(b.formatId, b.clock, b.exercises.length, rounds, b.restSec);
+    b.formatName = info.name;
+    b.summary = info.summary;
+    b.howTo = info.howTo;
+  }
+  for (const b of fitted.blocks) for (const ex of b.exercises) ex.load = ownedOrNone(p, ex.load);
   fitted.why = coachNote(fitted, st);
   return fitted;
+}
+
+function ownedOrNone(p: Profile, load: SessionItem['load']) {
+  if (!load) return load;
+  const owned = ownedEquipment(p, false);
+  if (owned.some(l => l.weight === load.weight)) return load;
+  return owned[0];
 }
 
 const GRIP_HOLDS = new Set(['handles', 'suitcase', 'offset']);

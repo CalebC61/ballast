@@ -115,7 +115,7 @@ describe('timers follow the usual functional-fitness conventions', () => {
 
   it('writes a score for For Time, AMRAP, and EMOM', () => {
     expect(metconScore({ mode: 'fortime', minutes: 12 }, 61, 2)).toBe('1:01 · 2 rounds');
-    expect(metconScore({ mode: 'fortime', minutes: 12 }, 12 * 60, 4, 3)).toBe('Cap 12:00 + 3 reps');
+    expect(metconScore({ mode: 'fortime', minutes: 12 }, 12 * 60, 4, 3)).toBe('Cap 12:00 · 4 rounds + 3 reps');
     expect(metconScore({ mode: 'amrap', minutes: 12 }, 100, 5, 2)).toBe('5 rounds + 2');
     expect(metconScore({ mode: 'emom', minutes: 10, window: 60 }, 8 * 60, 0)).toBe('8/10 · 2 missed');
     expect(metconScore({ mode: 'emom', minutes: 10, window: 60 }, 10 * 60, 0)).toBe('10/10');

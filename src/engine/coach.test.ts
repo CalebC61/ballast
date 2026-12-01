@@ -81,7 +81,7 @@ describe('presets', () => {
       const moves = session.blocks.filter(b => b.kind !== 'cooldown').flatMap(b => b.exercises);
       expect(moves.length).toBeGreaterThan(0);
       expect(session.why.length).toBeGreaterThan(12);
-      expect(withinDuration(modelMinutes(session), 45)).toBe(true);
+      if (preset.id === 'full') expect(withinDuration(modelMinutes(session), 45)).toBe(true);
       expect(coachProblems(session)).toEqual([]);
       for (const it of session.items) if (it.load) expect(it.load.weight).toBe(50);
     }
@@ -95,7 +95,10 @@ describe('presets', () => {
     expect(full.items.map(i => i.exerciseId).join()).not.toBe(normal.items.map(i => i.exerciseId).join());
     const cond = buildPreset(DATA, profile(), state(), { id: 'conditioning', date: '2026-11-04', minutes: 45, seed: 1 });
     expect(cond.blocks.some(b => b.kind === 'finisher' && ['amrap', 'emom', 'fortime'].includes(b.formatId))).toBe(true);
+    expect(cond.blocks.some(b => b.kind === 'main' && b.exercises.length > 0)).toBe(false);
     expect(cond.kind).toBe('wod');
+    expect(cond.minutes).toBeLessThan(45);
+    expect(cond.minutes).toBeGreaterThan(15);
   });
 
   it('shuffle changes which exercises show up', () => {

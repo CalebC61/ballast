@@ -142,7 +142,6 @@ test('format clocks run on a fake clock and the score is what gets saved', async
   await page.getByTestId('finish-workout').click();
   await expect(page.getByRole('heading', { name: 'Unfinished sets' })).toHaveCount(0);
   await page.getByTestId('save-workout').click();
-  await page.getByTestId('save-workout').click();
   await expect(page.getByText('1 round')).toBeVisible();
   await expect(page.getByText('Bear Hug Squat')).toHaveCount(0);
 });
@@ -217,6 +216,22 @@ test('a custom leg day moves a later leg day and leaves a finished day alone', a
   const week = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.week') || 'null'));
   const kept = week.days.find((d: { date: string }) => d.date === finished.date);
   expect(kept.session.items[0].exerciseId).toBe(finished.session.items[0].exerciseId);
+});
+
+test('the week opens on today, and intervals are chosen before Start', async ({ page }) => {
+  const carousel = page.getByTestId('week-carousel');
+  const today = carousel.locator('.hero', { hasText: 'TODAY' });
+  await expect(today).toBeVisible();
+  const c = await carousel.boundingBox();
+  const t = await today.boundingBox();
+  expect(t && c && t.x >= c.x - 8 && t.x < c.x + c.width).toBe(true);
+  await page.getByTestId('fab-add').click();
+  await page.getByRole('button', { name: 'Intervals' }).click();
+  await expect(page.getByTestId('interval-formats')).toBeVisible();
+  await page.getByRole('button', { name: 'EMOM' }).click();
+  await page.getByTestId('start-workout').click();
+  await page.clock.fastForward(12_000);
+  await expect(page.getByTestId('clock')).toHaveAttribute('data-phase', /ROUND/);
 });
 
 test('the workout is still there after a reload', async ({ page }) => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DATA, type AppState, type Profile } from './engine';
 import { TIMING, estimateMinutes } from './timing';
-import { buildWeek, defaultTrainingDays, preferredTypesOf, regenerateRemaining, settingsKey } from './week';
+import { buildWeek, defaultTrainingDays, preferredTypesOf, regenerateRemaining, settingsKey, typeLabel } from './week';
 
 const profile = (o: Partial<Profile> = {}): Profile => ({
   units: 'lb', bodyweight: 180, bags: [{ id: 'a', name: 'Bag', weight: 50, handles: true, adjustable: false }],
@@ -51,5 +51,10 @@ describe('week plan', () => {
     expect(preferredTypesOf(profile({ preferredTypes: [], goal: 'general' }))).toContain('emom');
     expect(settingsKey(profile())).not.toBe(settingsKey(profile({ sessionMinutes: 30 })));
     expect(settingsKey(profile())).not.toBe(settingsKey(profile({ trainingDays: [0, 3] })));
+    expect(typeLabel('deathby')).toBe('Death by');
+    expect(typeLabel('carrymedley')).toBe('Carry medley');
+    expect(typeLabel('ruckhybrid')).toBe('Ruck hybrid');
+    expect(typeLabel('racesim')).toBe('Race sim');
+    expect(preferredTypesOf(profile({ preferredTypes: ['strength', 'emom'] }))).toContain('strength');
   });
 });

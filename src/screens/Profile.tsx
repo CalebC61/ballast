@@ -70,7 +70,7 @@ export function Profile() {
         <div className="seg">{(['lb', 'kg'] as const).map(u => <button key={u} className={profile.units === u ? 'on' : ''} onClick={() => setProfile(p => p.units === u ? p : { ...p, units: u, bodyweight: conv(p.bodyweight, u), bags: p.bags.map(b => ({ ...b, weight: conv(b.weight, u), minFill: b.minFill != null ? conv(b.minFill, u) : undefined, maxFill: b.maxFill != null ? conv(b.maxFill, u) : undefined, step: b.step ? conv(b.step, u) : b.step })), kettlebells: p.kettlebells.map(k => ({ ...k, weight: conv(k.weight, u) })) })}>{u}</button>)}</div>
       </div>
       <button className="item" onClick={() => go({ name: 'profile', section: 'gear' })}><div className="mid"><b>Sandbags and kettlebells</b><div className="small muted">{profile.bags.map(b => b.name).filter(Boolean).join(', ') || 'Add what you own'}</div></div></button>
-      <button className="item" onClick={() => go({ name: 'profile', section: 'training' })}><b>Training</b><span className="small muted">{DATA.programs.find(p => p.id === profile.programId)?.name}</span></button>
+      <button className="item" onClick={() => go({ name: 'profile', section: 'training' })}><b>Training</b><span className="small muted">{({ general: 'General', strength: 'Strength', hybrid: 'Hybrid', ruck: 'Ruck' } as Record<string, string>)[profile.goal ?? 'general']}</span></button>
       <button className="item" onClick={async () => {
         if (profile.notify) { setProfile(p => ({ ...p, notify: false })); return; }
         if (!('Notification' in window)) { toast({ text: 'This browser does not offer notifications.' }); return; }
@@ -78,8 +78,8 @@ export function Profile() {
         setProfile(p => ({ ...p, notify: perm === 'granted' }));
         if (perm !== 'granted') toast({ text: 'Notifications stay off until the browser allows them.' });
       }}><b>Rest notifications</b><span className="small muted">{profile.notify ? 'On' : 'Off'}</span></button>
-      <button className="item" onClick={() => go({ name: 'profile', section: 'data' })}><div className="mid"><b>Backup and restore</b><div className="small muted">Last backup: {backedUp ? new Date(backedUp).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'never'}</div></div></button>
-      <p className="warn">Clearing this browser’s data deletes Ballast. Back up a copy you can keep.</p>
+      <button className="primary" data-testid="backup-now" onClick={() => go({ name: 'profile', section: 'data' })}>Back up this phone</button>
+      <p className="small muted">Last backup: {backedUp ? new Date(backedUp).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'never'}. Clearing this browser’s data deletes Ballast.</p>
     </div>
   );
 }

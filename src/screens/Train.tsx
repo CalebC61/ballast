@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../ctx';
 import { DATA, buildSession, exById, weekStart } from '../engine';
-import { Glyph, IconGear, Mark, Ring } from '../icons';
+import { Glyph, IconProfile, Mark, Ring } from '../icons';
 import { countWork, muscleLine, readinessScore, sessionFromPicks } from '../plan';
 import { cardioKindOf, discardInProgress, previewStrength } from '../preview';
 import { readSettings } from '../settings';
@@ -29,6 +29,14 @@ export function Train() {
     const ws = weekStart(date);
     if (!week || week.weekStart !== ws) setWeek(buildWeek(DATA, profile, state, date));
   }, [date, week, profile, state, setWeek]);
+  const snapped = useRef(false);
+  useEffect(() => {
+    if (snapped.current) return;
+    const el = scroller.current;
+    if (!el?.clientWidth) return;
+    el.scrollLeft = idx * el.clientWidth;
+    snapped.current = true;
+  }, [week, idx]);
 
   const dirty = !!week && week.signature !== settingsKey(profile);
   const day = week?.days[idx];
@@ -53,20 +61,24 @@ export function Train() {
     setToday(null);
     setRun(null);
     clock.clear();
+    return next.week ?? week;
   }
-  function openCardio(kind: 'run' | 'jog' | 'ruck' | 'hiit') {
-    if (run && run.kind === kind) { go({ name: 'cardio', kind }); return; }
+  function openCardio(kind: 'run' | 'jog' | 'ruck' | 'hiit', date?: string) {
+    if (run && run.kind === kind && (!date || run.date === date)) { go({ name: 'cardio', kind, date }); return; }
     if (busy() && !confirm('Discard the workout in progress and look at this one? It will not be saved.')) return;
     if (busy()) dropLive();
-    go({ name: 'cardio', kind });
+    go({ name: 'cardio', kind, date });
   }
   function openSession(session: NonNullable<WeekDayPlan['session']>, plannedDate: string, plan?: NonNullable<WeekDayPlan['session']>, origin: 'plan' | 'custom' | 'built' = 'plan') {
     const same = !!today?.startedAt && today.session.date === plannedDate && today.session.dayName === session.dayName;
     if (same) { go({ name: 'active' }); return; }
     if (busy() && !confirm('Discard the workout in progress and look at this one? It will not be saved.')) return;
-    if (busy()) dropLive();
-    else if (run) setRun(null);
-    const dated = { ...session, date: plannedDate };
+    let source = session;
+    if (busy()) {
+      const restored = dropLive();
+      source = restored?.days.find(d => d.date === plannedDate)?.session ?? session;
+    } else if (run) setRun(null);
+    const dated = { ...source, date: plannedDate };
     const base = { ...(plan ?? session), date: plannedDate };
     const draft = previewStrength(dated);
     draft.plan = base;
@@ -79,7 +91,7 @@ export function Train() {
     const log = state.log.find(l => l.date === d.date);
     if (log) { go({ name: 'summary', id: log.id }); return; }
     const cardio = cardioKindOf(d.type);
-    if (cardio) { openCardio(cardio); return; }
+    if (cardio) { openCardio(cardio, d.date); return; }
     if (d.session) openSession(d.session, d.date);
   }
   function different(d: WeekDayPlan) {
@@ -101,7 +113,7 @@ export function Train() {
         <Mark />
         <h1>This week</h1>
         <span className="grow" />
-        <button className="iconbtn" aria-label="Profile" onClick={() => go({ name: 'profile' })}><IconGear /></button>
+        <button className="iconbtn" aria-label="Profile" onClick={() => go({ name: 'profile' })}><IconProfile /></button>
       </div>
       <div className="small muted">{doneCount} of {goal} done</div>
       <div className="daybar" data-testid="week-bar">
@@ -117,7 +129,7 @@ export function Train() {
           <span>Settings changed</span><b>Rebuild open days</b>
         </button>
       )}
-      <div className="carousel" ref={scroller} onScroll={onScroll}>
+      <div className="carousel" data-testid="week-carousel" ref={scroller} onScroll={onScroll}>
         {week?.days.map(d => {
           const logged = doneSet.has(d.date);
           const anchor = d.session?.items.find(i => i.anchor) ?? d.session?.items[0];
@@ -138,10 +150,10 @@ export function Train() {
               <div className="hero-body">
                 <h2>{d.rest ? 'Rest' : d.session?.dayName ?? typeLabel(d.type)}</h2>
                 <div className="muted">{d.rest ? 'No session planned' : d.session ? muscleLine(d.session) : `${d.minutes} min`}</div>
-                {!d.rest && <div className="meta">{d.session ? `${d.minutes} min · ${work?.exercises} exercises · ${work?.sets} sets` : `${d.minutes} min · ${typeLabel(d.type)}`}</div>}
+                {!d.rest && <div className="meta">{logged ? (state.log.find(l => l.date === d.date)?.finisherScore || `${state.log.find(l => l.date === d.date)?.sets ?? work?.sets ?? 0} logged`) : d.session ? `${d.minutes} min · ${work?.exercises} exercises · ${work?.sets} sets` : `${d.minutes} min · ${typeLabel(d.type)}`}</div>}
                 {d.note && <div className="small muted">{d.note}</div>}
-                {d.session?.why && <div className="small muted">{d.session.why}</div>}
-                {!d.rest && d.date === date && <div className="ready"><Ring value={ready.score} size={42} /><b>{ready.label}</b></div>}
+                {d.session?.why && !logged && <div className="small muted">{d.session.why}</div>}
+                {!d.rest && d.date === date && !logged && <div className="ready"><Ring value={ready.score} size={42} /><b>{ready.label}</b></div>}
               </div>
             </button>
           );

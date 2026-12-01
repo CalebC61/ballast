@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../ctx';
 import { ClockFace } from '../ClockFace';
-import { DATA, addDays, exById, fmtDown, type BlockExercise, type WorkoutBlock } from '../engine';
+import { DATA, addDays, exById, fmtDown, metconScore, type BlockExercise, type WorkoutBlock } from '../engine';
 import { Glyph, IconBack, IconCheck, IconHeart } from '../icons';
 import {
   blockHead, defaultMark, findEx, firstWorkKey, historyFor, kcalFor, loadChoices, prescribe, recommendations, removeAt, replaceAt, setExerciseLoad, setKey, setSets, showsSetChips, tally, weekday,
@@ -84,13 +84,13 @@ export function Active() {
   const tapRound = clock.cfg?.mode === 'fortime' || clock.cfg?.mode === 'amrap';
   function logRound() {
     clock.addRound();
-    setToday(t => t ? { ...t, rounds: (t.rounds ?? 0) + 1 } : t);
+    setToday(t => t ? { ...t, rounds: (t.rounds ?? 0) + 1, score: metconScore(clock.cfg!, clock.elapsed, clock.rounds + 1, clock.extra) ?? t.score } : t);
   }
   return (
     <div>
       <div className="top">
         <button className="back" aria-label="Back" onClick={back}><IconBack /></button>
-        <h1>{weekday(todayDate())}</h1>
+        <h1>{weekday(session.date)}</h1>
       </div>
       <div className="banner">
         <div className="stats">
@@ -99,7 +99,7 @@ export function Active() {
           <div className="stat"><span>Volume</span><b>{stats.volume.toLocaleString('en-US')} {profile.units}</b></div>
         </div>
         {clock.view && (
-          <ClockFace clock={clock} onRound={tapRound ? logRound : undefined} onExtra={clock.cfg?.mode === 'amrap' && clock.view.done ? () => clock.addExtra() : undefined} />
+          <ClockFace clock={clock} onRound={tapRound ? logRound : undefined} onExtra={clock.cfg?.mode === 'amrap' && clock.view.done ? () => { clock.addExtra(); setToday(t => t ? { ...t, score: metconScore(clock.cfg!, clock.elapsed, clock.rounds, clock.extra + 1) ?? t.score } : t); } : undefined} onDone={() => go({ name: 'save' })} />
         )}
         {!clock.view && resting && (
           <div className="clockface rest" data-phase="REST">

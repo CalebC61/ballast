@@ -40,11 +40,11 @@ export function commitStartedWorkout(week: WeekPlan | null, today: Today, now: n
   };
 }
 
-export function startRun(kind: RunKind, now: number, plan: { minutes?: number; meters?: number; ruck?: number } = {}): ActiveRun {
+export function startRun(kind: RunKind, now: number, plan: { minutes?: number; meters?: number; ruck?: number; date?: string; planned?: boolean } = {}): ActiveRun {
   return {
     kind, startedAt: now, pausedAcc: 0, pauseAt: null, meters: 0,
     ruck: plan.ruck ?? 0, effort: 'moderate', manual: '',
-    aimMin: plan.minutes, aimM: plan.meters,
+    aimMin: plan.minutes, aimM: plan.meters, date: plan.date, planned: plan.planned,
   };
 }
 

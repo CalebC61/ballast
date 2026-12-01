@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { migrateRun, migrateToday } from './migrate';
-import { applyGpsFix, applyOverallEffort, demoUrl, emptySaveNeedsConfirm, restIsDue, runElapsed, STORAGE_FULL, writeState, writeStorage, type StorageLike } from './track';
+import { applyGpsFix, applyOverallEffort, countsAsTraining, demoUrl, emptySaveNeedsConfirm, restIsDue, runElapsed, STORAGE_FULL, writeState, writeStorage, type StorageLike } from './track';
 import type { Session } from './engine';
 
 class Mem implements StorageLike {
@@ -70,6 +70,8 @@ describe('storage and save', () => {
   it('asks before saving a workout with no sets and fills a missing effort', () => {
     expect(emptySaveNeedsConfirm(0)).toBe(true);
     expect(emptySaveNeedsConfirm(2)).toBe(false);
+    expect(countsAsTraining(0, 2, 0)).toBe(true);
+    expect(countsAsTraining(0, 0, 0)).toBe(false);
     const rated = applyOverallEffort([{ exerciseId: 'a', ladder: 'squat', repsDone: [8], rating: 'easy' }, { exerciseId: 'b', ladder: 'pull', repsDone: [8] }], 'right');
     expect(rated.map(r => r.rating)).toEqual(['easy', 'right']);
   });

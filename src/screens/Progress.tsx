@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useApp } from '../ctx';
 import { DATA, exById } from '../engine';
 import { BodyFig, Ring } from '../icons';
-import { levelFromXp, logsThisWeek, muscleZone, patternMuscles, setsByMuscle, streakWeeks, totalXp, trainedDays, weekDates } from '../plan';
+import { levelFromXp, logsThisWeek, muscleZone, patternMuscles, setsByMuscle, streakWeeks, totalXp, weekDates } from '../plan';
 import { Sheet } from '../ui';
 import { today as todayDate } from '../today';
 
@@ -12,7 +12,6 @@ export function Progress() {
   const { profile, state, go, toast } = useApp();
   const date = todayDate();
   const goal = Math.max(1, profile.daysPerWeek || 1);
-  const done = trainedDays(state, date);
   const xp = totalXp(state);
   const lvl = levelFromXp(xp);
   const days = weekDates(date);
@@ -28,7 +27,7 @@ export function Progress() {
     <div>
       <div className="top"><h1>Progress</h1></div>
       <div className="grid3">
-        <button className="ringcell" onClick={() => go({ name: 'feed' })}><b>{Math.min(done, goal)}/{goal}</b><span>Workouts</span></button>
+        <button className="ringcell" data-testid="workout-count"><b>{weekCount}/{goal}</b><span>Workouts</span></button>
         <button className="ringcell" onClick={() => setLevelOpen(true)}><Ring value={Math.round(100 * lvl.into / lvl.need)} size={54} text={String(lvl.level)} /><b>Lv {lvl.level}</b><span>{xp} XP</span></button>
         <button className="ringcell" onClick={() => go({ name: 'profile' })}><b>{profile.bodyweight || '—'}</b><span>{profile.units}</span></button>
       </div>

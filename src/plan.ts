@@ -109,15 +109,19 @@ export function repLabel(ex: BlockExercise) {
 
 /** Big prescription: set count separate from the work (reps, metres, or seconds). */
 export function doseParts(ex: { sets: number; reps: number[]; dose: string; amount?: number | string; load?: { weight: number } }) {
+  const load = ex.load ? String(ex.load.weight) : '';
+  if (typeof ex.amount === 'string' && ex.amount.trim()) {
+    return { sets: ex.sets > 1 ? `${ex.sets} sets` : '', work: ex.amount.trim(), load };
+  }
   const sets = `${ex.sets} set${ex.sets === 1 ? '' : 's'}`;
   let work: string;
-  if (ex.dose === 'distance') work = typeof ex.amount === 'string' ? ex.amount : `${ex.amount ?? 20} m`;
-  else if (ex.dose === 'time') work = typeof ex.amount === 'string' ? ex.amount : `${ex.amount ?? 30} s`;
+  if (ex.dose === 'distance') work = `${ex.amount ?? 20} m`;
+  else if (ex.dose === 'time') work = `${ex.amount ?? 30} s`;
   else {
     const r = ex.reps.length ? ex.reps : [8];
     work = `${r.every(x => x === r[0]) ? r[0] : r.join('/')} reps`;
   }
-  return { sets, work, load: ex.load ? String(ex.load.weight) : '' };
+  return { sets, work, load };
 }
 
 /** Set chips that start a rest belong on straight sets and supersets only. */

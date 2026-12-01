@@ -6,7 +6,7 @@ import { scheduledDeload } from './engine/deload';
 import { goalOf, hardCap, templateKinds } from './engine/weekplan';
 import { selectFormat } from './engine/select';
 import { CARDIO, defaultTrainingDays, preferredTypesOf, settingsSignature, trainingDaysOf } from './settings';
-import { TIMING, fitToDuration } from './timing';
+import { TIMING } from './timing';
 
 export { CARDIO, defaultTrainingDays, preferredTypesOf, trainingDaysOf };
 export const DEFAULT_TYPES = ['strength', 'emom', 'amrap', 'fortime', 'run', 'ruck'];
@@ -19,7 +19,10 @@ export const TYPE_CHOICES: { id: string; label: string }[] = [
   { id: 'tabata', label: 'HIIT' },
   { id: 'fortime', label: 'For time' },
   { id: 'chipper', label: 'Chipper' },
-  ...['e2mom', 'ladder', 'deathby', 'complex', 'density', 'carrymedley', 'ruckhybrid', 'racesim', 'benchmark', 'partner', 'flow'].map(id => ({ id, label: id === 'e2mom' ? 'E2MOM' : id === 'fortime' ? 'For time' : id[0].toUpperCase() + id.slice(1) })),
+  ...['e2mom', 'ladder', 'deathby', 'complex', 'density', 'carrymedley', 'ruckhybrid', 'racesim', 'benchmark', 'partner', 'flow'].map(id => ({ id, label: ({
+    e2mom: 'E2MOM', ladder: 'Ladder', deathby: 'Death by', complex: 'Complex', density: 'Density',
+    carrymedley: 'Carry medley', ruckhybrid: 'Ruck hybrid', racesim: 'Race sim', benchmark: 'Benchmark', partner: 'Partner', flow: 'Flow',
+  } as Record<string, string>)[id] ?? id })),
   { id: 'run', label: 'Run' },
   { id: 'jog', label: 'Jog' },
   { id: 'ruck', label: 'Ruck' },
@@ -103,8 +106,7 @@ export function buildWeek(d: Data, p: Profile, state: AppState, anyDate: string)
     const type = dayType(p, kind, date);
     const cardio = kind === 'E' || kind === 'L' || kind === 'I' || kind === 'R' || (CARDIO as readonly string[]).includes(type);
     const dose = cardio ? cardioDose(cursor, date, type === 'ruck' || kind === 'L' ? 'ruck' : 'run', minutes, p.bags.find(b => b.weight > 0)?.weight ?? 0) : null;
-    const built = settleSession(seed => daySession(d, p, cursor, date, type, dose?.minutes ?? minutes, kind, seed), cursor);
-    const session = built ? fitToDuration(built, dose?.minutes ?? minutes) : undefined;
+    const session = settleSession(seed => daySession(d, p, cursor, date, type, dose?.minutes ?? minutes, kind, seed), cursor);
     if (session && deload) session.deload = true;
     if (session) cursor = withPlanned(cursor, date, session);
     days.push({ date, weekday: i, rest: false, type, minutes: session?.minutes ?? dose?.minutes ?? minutes, session });

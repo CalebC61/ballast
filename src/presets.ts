@@ -14,11 +14,27 @@ export type PresetId = (typeof PRESETS)[number]['id'];
 
 const METCON = ['amrap', 'emom', 'fortime'] as const;
 
+const PREFER: Record<string, string[]> = {
+  squat: ['front_loaded_squat', 'bear_hug_squat', 'sandbag_box_squat'],
+  hinge: ['sandbag_deadlift', 'romanian_deadlift', 'zercher_deadlift'],
+  hpress: ['sandbag_floor_press', 'push_up_with_bag_drag'],
+  vpress: ['sandbag_shoulder_press', 'push_press', 'thruster'],
+  pull: ['bent_over_row', 'seal_row', 'upright_row'],
+  carry: ['bear_hug_carry', 'farmer_carry_handles', 'front_loaded_carry'],
+  core: ['dead_bug_bag_hold', 'plank_drag', 'side_plank_drag'],
+};
+
 function pick(d: Data, p: Profile, st: AppState, date: string, patterns: string[], readiness: Readiness, salt: number, used: Set<string>) {
   const pool = d.exercises.filter(e => patterns.includes(e.pattern) && !used.has(e.id) && e.level <= Math.max(1, p.experience) && isEligible(e, p, st, date, readiness, []));
-  const ordered = [...pool].sort((a, b) => a.level - b.level || a.id.localeCompare(b.id));
+  const rank = (e: Exercise) => {
+    const list = PREFER[e.pattern] ?? [];
+    const at = list.indexOf(e.id);
+    return at < 0 ? 50 + e.level : at;
+  };
+  const ordered = [...pool].sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
   if (!ordered.length) return undefined;
-  const chosen = ordered[Math.abs(salt) % ordered.length];
+  const window = ordered.slice(0, 3);
+  const chosen = window[Math.abs(salt) % window.length];
   used.add(chosen.id);
   return chosen;
 }
@@ -88,7 +104,7 @@ function fullBody(d: Data, p: Profile, st: AppState, date: string, minutes: numb
 
 function conditioning(d: Data, p: Profile, st: AppState, date: string, minutes: number, readiness: Readiness, seed: number): Session {
   const formatId = METCON[Math.abs(seed) % METCON.length];
-  const session = buildSession(d, p, st, { date, minutes, readiness, kind: 'wod', code: 'C', formatId, seed });
+  const session = buildSession(d, p, st, { date, minutes, readiness, kind: 'wod', code: 'C', formatId, seed, bare: true });
   session.dayName = 'Conditioning';
   session.blockName = 'Conditioning';
   session.why = coachNote(session, st);

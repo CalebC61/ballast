@@ -15,12 +15,14 @@ import { Discard } from './Discard';
 
 const LABEL: Record<RunKind, string> = { run: 'Run', jog: 'Jog', ruck: 'Ruck', hiit: 'Intervals' };
 
-function CardioPlan({ kind, onStart }: { kind: RunKind; onStart: () => void }) {
-  const { profile, state } = useApp();
+function CardioPlan({ kind, date, format, setFormat, onStart }: { kind: RunKind; date: string; format: 'tabata' | 'emom' | '30'; setFormat: (f: 'tabata' | 'emom' | '30') => void; onStart: () => void }) {
+  const { profile, state, week } = useApp();
+  const day = week?.days.find(d => d.date === date);
   const rx = ruckPrescription(profile);
   const owned = kind === 'ruck' ? rx.load : 0;
-  const dose = kind === 'hiit' ? null : cardioDose(state, todayDate(), kind === 'ruck' ? 'ruck' : kind === 'jog' ? 'jog' : 'run', readSettings(profile).sessionMinutes, owned);
-  const minutes = dose?.minutes ?? readSettings(profile).sessionMinutes;
+  const base = day?.minutes || readSettings(profile).sessionMinutes;
+  const dose = kind === 'hiit' ? null : cardioDose(state, date, kind === 'ruck' ? 'ruck' : kind === 'jog' ? 'jog' : 'run', base, owned);
+  const minutes = day?.minutes ?? dose?.minutes ?? base;
   const meters = dose?.distanceM;
   const pace = meters && minutes ? paceText(meters, minutes * 60, profile.units) : kind === 'ruck' ? '15–20 min per mile, walking' : 'Easy enough to talk';
   return (
@@ -32,7 +34,13 @@ function CardioPlan({ kind, onStart }: { kind: RunKind; onStart: () => void }) {
         <div className="stat"><span>Pace</span><b style={{ fontSize: 16 }}>{pace}</b></div>
       </div>
       {kind === 'ruck' && <p className="note">Pack load about {Math.round(owned)} {profile.units}. That stays under a third of your bodyweight. Add distance before you add load.{rx.pack ? ' No bag you own is light enough, so use a pack.' : ''}</p>}
-      {kind === 'hiit' && <p className="note">Intervals. After you start, pick Tabata, EMOM, or 30/30. Keep the hard parts short and the moves simple.</p>}
+      {kind === 'hiit' && (
+        <div className="chips" data-testid="interval-formats">
+          <button className={format === 'tabata' ? 'on' : ''} onClick={() => setFormat('tabata')}>Tabata</button>
+          <button className={format === 'emom' ? 'on' : ''} onClick={() => setFormat('emom')}>EMOM</button>
+          <button className={format === '30' ? 'on' : ''} onClick={() => setFormat('30')}>30/30</button>
+        </div>
+      )}
       {dose?.note && <p className="note">{dose.note}</p>}
       <p className="note">Route: stay on a loop you know. Pause if you need to cross a road. The watch starts only from the button below.</p>
       <div className="dock">
@@ -43,8 +51,11 @@ function CardioPlan({ kind, onStart }: { kind: RunKind; onStart: () => void }) {
 }
 
 export function Cardio() {
-  const { profile, state, setState, go, clock, toast, run, setRun, route } = useApp();
+  const { profile, state, setState, week, go, clock, toast, run, setRun, route } = useApp();
   const planned = route.name === 'cardio' ? route.kind : undefined;
+  const planDate = route.name === 'cardio' && route.date ? route.date : todayDate();
+  const fromPlan = route.name === 'cardio' && !!route.date;
+  const [format, setFormat] = useState<'tabata' | 'emom' | '30'>('tabata');
   const [more, setMore] = useState(false);
   const now = useNow(!!run && !run.pauseAt);
   const elapsed = run ? runElapsed(run, now) : 0;
@@ -57,19 +68,24 @@ export function Cardio() {
   function planFor(kind: RunKind) {
     const rx = ruckPrescription(profile);
     const owned = kind === 'ruck' ? rx.load : 0;
-    const dose = kind === 'hiit' ? null : cardioDose(state, todayDate(), kind === 'ruck' ? 'ruck' : kind === 'jog' ? 'jog' : 'run', readSettings(profile).sessionMinutes, owned);
-    return { rx, owned, dose };
+    const dayMin = week?.days.find(d => d.date === planDate)?.minutes || readSettings(profile).sessionMinutes;
+    const dose = kind === 'hiit' ? null : cardioDose(state, planDate, kind === 'ruck' ? 'ruck' : kind === 'jog' ? 'jog' : 'run', dayMin, owned);
+    return { rx, owned, dose, dayMin };
   }
   function start(kind: RunKind) {
-    const { rx, dose, owned } = planFor(kind);
+    const { rx, dose, owned, dayMin } = planFor(kind);
     if (kind === 'ruck' && rx.pack) toast({ text: 'No bag you own is under a third of your bodyweight. Use a pack at the suggested weight.' });
+    const minutes = dose?.minutes ?? dayMin;
     setRun(startRun(kind, Date.now(), {
-      minutes: dose?.minutes,
-      meters: dose?.distanceM,
+      minutes, meters: dose?.distanceM,
       ruck: kind === 'ruck' ? (dose?.ruck || owned) : 0,
+      date: planDate, planned: fromPlan,
     }));
     if (dose?.softened) toast({ text: dose.note });
-    if (kind === 'hiit') clock.start({ ...clockFor('tabata', dose?.minutes ?? readSettings(profile).sessionMinutes), ready: 10 }, 'Tabata');
+    if (kind === 'hiit') {
+      const cfg = format === 'emom' ? clockFor('emom', minutes) : format === '30' ? { mode: 'interval' as const, minutes, work: 30, rest: 30, rounds: Math.max(4, Math.round((minutes * 60) / 60)) } : clockFor('tabata', minutes);
+      clock.start({ ...cfg, ready: 10 }, format === 'emom' ? 'EMOM' : format === '30' ? '30/30' : 'Tabata');
+    }
   }
   function pause() {
     setRun(r => r && !r.pauseAt ? { ...r, pauseAt: Date.now() } : r);
@@ -85,8 +101,17 @@ export function Cardio() {
     const minutes = Math.max(1, Math.round(seconds / 60));
     const kcal = kcalFor(minutes, profile.bodyweight, profile.units, run.kind === 'hiit' ? 'hiit' : run.kind);
     const id = newId();
-    const entry: LogEntry = {
-      id, date: todayDate(), kind: 'offplan', title: LABEL[run.kind], seconds, kcal, distanceM: shown,
+    const when = run.planned && run.date ? run.date : todayDate();
+    const entry: LogEntry = run.planned ? {
+      id, date: when, kind: 'session', title: LABEL[run.kind], seconds, kcal, distanceM: shown,
+      xp: xpFor(0, run.kind === 'ruck' ? run.ruck : 0, minutes),
+      session: {
+        kind: 'wod', code: run.kind === 'hiit' ? 'I' : run.kind === 'ruck' ? 'L' : 'E', date: when, dayName: LABEL[run.kind],
+        programId: profile.programId, blockName: LABEL[run.kind], week: 1, deload: false, readiness: 'normal', minutes,
+        items: [], why: `${LABEL[run.kind]} for ${minutes} min.`, reasons: [], blocks: [],
+      },
+    } : {
+      id, date: when, kind: 'offplan', title: LABEL[run.kind], seconds, kcal, distanceM: shown,
       xp: xpFor(0, run.kind === 'ruck' ? run.ruck : 0, minutes),
       offplan: { type: LABEL[run.kind], minutes, effort: run.effort, distanceM: shown, ruck: run.kind === 'ruck' ? run.ruck : undefined, kcal },
     };
@@ -110,12 +135,12 @@ export function Cardio() {
           ))}
         </div>
       )}
-      {!run && planned && <CardioPlan kind={planned} onStart={() => start(planned)} />}
+      {!run && planned && <CardioPlan kind={planned} date={planDate} format={format} setFormat={setFormat} onStart={() => start(planned)} />}
       {run && (
         <>
           {run.aimMin ? <p className="note">Aim for about {run.aimMin} min{run.aimM ? ` · ${formatDist(run.aimM, profile.units)}` : ''}.</p> : null}
           {clock.view ? (
-            <ClockFace clock={clock} />
+            <ClockFace clock={clock} onDone={finish} />
           ) : (
             <div className="clockface">
               <div className="phase">ELAPSED</div>

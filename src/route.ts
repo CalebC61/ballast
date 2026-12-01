@@ -13,7 +13,7 @@ export type Screen =
   | { name: 'save' }
   | { name: 'summary'; id?: string }
   | { name: 'share'; id?: string }
-  | { name: 'cardio'; kind?: 'run' | 'jog' | 'ruck' | 'hiit' }
+  | { name: 'cardio'; kind?: 'run' | 'jog' | 'ruck' | 'hiit'; date?: string }
   | { name: 'exercise'; id?: string }
   | { name: 'manual'; forDate?: string };
 
@@ -25,7 +25,7 @@ export function isTab(name: Screen['name']): name is TabName {
 
 export function fromHash(raw: string): Screen {
   const h = raw.replace(/^#\/?/, '');
-  const [head, id] = h.split('/');
+  const [head, id, extra] = h.split('/');
   switch (head) {
     case 'progress': return { name: 'progress' };
     case 'feed': return { name: 'feed' };
@@ -48,7 +48,7 @@ export function fromHash(raw: string): Screen {
     case 'share': return { name: 'share', id };
     case 'cardio': {
       const kind = id === 'run' || id === 'jog' || id === 'ruck' || id === 'hiit' ? id : undefined;
-      return { name: 'cardio', kind };
+      return { name: 'cardio', kind, date: extra };
     }
     case 'exercise': return { name: 'exercise', id };
     case 'manual':
@@ -76,7 +76,7 @@ export function toHash(s: Screen): string {
     case 'share': return s.id ? `#share/${s.id}` : '#share';
     case 'exercise': return s.id ? `#exercise/${s.id}` : '#exercise';
     case 'manual': return s.forDate ? `#build/${s.forDate}` : '#build';
-    case 'cardio': return s.kind ? `#cardio/${s.kind}` : '#cardio';
+    case 'cardio': return s.kind ? `#cardio/${s.kind}${s.date ? `/${s.date}` : ''}` : '#cardio';
     default: return `#${s.name}`;
   }
 }

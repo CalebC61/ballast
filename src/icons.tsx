@@ -1,3 +1,4 @@
+import { DATA, exById } from './engine';
 import photos from './data/photos.json';
 import phosphor from './data/phosphor.json';
 
@@ -62,10 +63,11 @@ function iconKey(pattern?: string) {
   return 'barbell';
 }
 
-export function Glyph({ pattern = 'squat', size = 48, exerciseId }: { pattern?: string; size?: number; exerciseId?: string }) {
+export function Glyph({ pattern = 'squat', size = 48, exerciseId, name }: { pattern?: string; size?: number; exerciseId?: string; name?: string }) {
   const photo = exerciseId ? PHOTO[exerciseId] : undefined;
   if (photo) {
-    return <img className="moveart" src={`${import.meta.env.BASE_URL}${photo}`} width={size} height={size} alt="" />;
+    const label = name || (exerciseId ? exById(DATA, exerciseId)?.name : '') || 'Exercise';
+    return <img className="moveart" src={`${import.meta.env.BASE_URL}${photo}`} width={size} height={size} alt={label} />;
   }
   return (
     <span className="pattern-icon" style={{ width: size, height: size }} aria-hidden>

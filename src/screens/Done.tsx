@@ -4,7 +4,7 @@ import { DATA, adapt, type LogEntry, type Rating } from '../engine';
 import { IconBack, Mark } from '../icons';
 import { metconScore } from '../engine';
 import { hms, kcalFor, loggedReps, resultsFrom, tally, xpFor } from '../plan';
-import { applyOverallEffort, emptySaveNeedsConfirm } from '../track';
+import { applyOverallEffort, countsAsTraining } from '../track';
 import { newId, today as todayDate } from '../today';
 
 export function Save() {
@@ -20,18 +20,22 @@ export function Save() {
   const [confirmEmpty, setConfirmEmpty] = useState(false);
   if (!today) return <div className="empty">This workout is already saved. <button className="linkish" onClick={() => go({ name: 'summary' })}>See the summary</button></div>;
   const stats = tally(today.session, today.marks);
-  const seconds = mins * 60;
-  const kcal = kcalFor(mins, profile.bodyweight, profile.units, 'strength');
+  const score = (clock.cfg ? metconScore(clock.cfg, clock.elapsed, clock.rounds, clock.extra) : null) || today.score || (today.rounds ? `${today.rounds} rounds` : undefined);
+  const trained = countsAsTraining(stats.logged, clock.rounds || today.rounds || 0, clock.extra);
+  const capped = !!(clock.view?.done && clock.cfg && (clock.cfg.mode === 'fortime' || clock.cfg.mode === 'amrap' || clock.cfg.mode === 'emom'));
+  const savedMinutes = capped ? Math.max(1, Math.round(clock.cfg!.minutes)) : mins;
+  const seconds = savedMinutes * 60;
+  const kcal = kcalFor(savedMinutes, profile.bodyweight, profile.units, 'strength');
 
   function save() {
-    if (emptySaveNeedsConfirm(stats.logged) && !confirmEmpty) { setConfirmEmpty(true); return; }
+    if (!trained && !confirmEmpty) { setConfirmEmpty(true); return; }
     const results = applyOverallEffort(resultsFrom(today!.session, today!.marks ?? {}, today!.results), effort);
-    const xp = xpFor(stats.logged, stats.volume, mins);
+    const xp = xpFor(Math.max(stats.logged, clock.rounds || today!.rounds || 0), stats.volume, savedMinutes);
     const id = newId();
-    const session = { ...today!.session, dayName: name.trim() || 'Workout', date, minutes: Math.max(1, Math.round(seconds / 60)) };
+    const session = { ...today!.session, dayName: name.trim() || 'Workout', date, minutes: savedMinutes };
     const entry: LogEntry = {
-      id, date, kind: 'session', session, results, title: session.dayName, volume: stats.volume, kcal, xp, seconds, sets: stats.logged,
-      finisherScore: (clock.cfg ? metconScore(clock.cfg, clock.elapsed, clock.rounds, clock.extra) : null) || today!.score || (today!.rounds ? `${today!.rounds} rounds` : undefined),
+      id, date, kind: 'session', session, results, title: session.dayName, volume: stats.volume, kcal, xp, seconds, sets: Math.max(stats.logged, clock.rounds || today!.rounds || 0),
+      finisherScore: score,
     };
     const adapted = adapt(DATA, profile, state, session, results);
     const workouts = fav
@@ -61,7 +65,8 @@ export function Save() {
       <div className="card">
         <label className="between">Save as favourite<input className="checky" type="checkbox" checked={fav} onChange={e => setFav(e.target.checked)} /></label>
       </div>
-      {confirmEmpty && <p className="warn">No sets logged. Saving this won't move your training forward.</p>}
+      {score && <p className="note">Score {score}</p>}
+      {confirmEmpty && <p className="warn">No sets or rounds logged. Saving this won't move your training forward.</p>}
       <button className="primary" data-testid="save-workout" onClick={save}>{confirmEmpty ? 'Save anyway' : 'Save'}</button>
     </div>
   );

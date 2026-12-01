@@ -31,8 +31,8 @@ export function trainingDaysOf(p: Profile) {
 }
 
 export function preferredTypesOf(p: Profile) {
-  const known = new Set<string>([...DATA.formats.map(f => f.id), ...CARDIO]);
-  const picked = (p.preferredTypes ?? []).filter(id => known.has(id) || ['run', 'ruck', 'racesim', 'intervals', 'carries', 'ladder', 'complex'].includes(id));
+  const known = new Set<string>([...DATA.formats.map(f => f.id), ...CARDIO, 'strength']);
+  const picked = (p.preferredTypes ?? []).filter(id => known.has(id) || ['run', 'ruck', 'racesim', 'intervals', 'carries', 'ladder', 'complex', 'strength'].includes(id));
   return picked.length ? picked : goalChips(goalOf(p));
 }
 

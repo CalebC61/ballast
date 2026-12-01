@@ -84,6 +84,16 @@ export function modelMinutes(session: Session) {
   return session.blocks.reduce((sum, b) => sum + blockModelMinutes(b), 0);
 }
 
+/** Keep interval rounds and the minute field describing the same block. */
+function alignClock(b: WorkoutBlock) {
+  const c = b.clock;
+  if ((c.mode !== 'tabata' && c.mode !== 'interval') || !c.work || !c.rest) return;
+  const per = c.work + c.rest;
+  const rounds = Math.max(1, Math.round((c.minutes * 60) / per));
+  b.clock = { ...c, rounds, minutes: Math.round((rounds * per) / 60 * 10) / 10 };
+  b.rounds = rounds;
+}
+
 function bumpClock(b: WorkoutBlock | undefined, delta: number, min: number, max: number) {
   if (!b) return false;
   const next = Math.round((b.clock.minutes + delta) * 10) / 10;
@@ -159,6 +169,7 @@ export function fitSession(session: Session, target: number): Session {
   }
   if (movedDown && !s.reasons.includes('SHORTENED')) s.reasons.push('SHORTENED');
   if (movedUp && modelMinutes(s) > before + 0.4 && !s.reasons.includes('EXTENDED')) s.reasons.push('EXTENDED');
+  for (const b of s.blocks) alignClock(b);
   s.minutes = Math.max(1, Math.round(modelMinutes(s)));
   if (s.finisher) {
     const finNow = s.blocks.find(b => b.kind === 'finisher');

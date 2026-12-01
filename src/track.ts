@@ -69,6 +69,11 @@ export function emptySaveNeedsConfirm(loggedSets: number) {
   return loggedSets <= 0;
 }
 
+/** A metcon with rounds or extra reps is training, even with no straight sets. */
+export function countsAsTraining(loggedSets: number, rounds = 0, extra = 0) {
+  return loggedSets > 0 || rounds > 0 || extra > 0;
+}
+
 export function demoUrl(ex: { name: string; videoUrl?: string }) {
   if (ex.videoUrl) return ex.videoUrl;
   return `https://www.youtube.com/results?search_query=${encodeURIComponent(`sandbag ${ex.name} form`)}`;

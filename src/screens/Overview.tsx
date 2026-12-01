@@ -9,7 +9,7 @@ import {
 import { Rx } from '../Rx';
 import { scaleSession } from '../readiness';
 import { Sheet } from '../ui';
-import { TIMING, estimateMinutes, reshapeDuration } from '../timing';
+import { TIMING, reshapeDuration } from '../timing';
 import { commitStartedWorkout } from '../preview';
 import { buildPreset } from '../presets';
 import { loggedDates } from '../week';
@@ -87,7 +87,7 @@ export function Overview() {
         </>
       )}
       <div className="h3">Target muscles</div>
-      <div className="muscles">
+      <div className="muscles" data-testid="muscles" key={session.items.map(i => i.exerciseId).join('|')}>
         {muscles.map(m => (
           <div key={m.name} className="mchip">
             <BodyFig zone={muscleZone(m.name)} />
@@ -97,7 +97,7 @@ export function Overview() {
         ))}
       </div>
       <div className="between" style={{ marginTop: 12 }}>
-        <b>{work.exercises} exercises · about {Math.round(estimateMinutes(session))} min</b>
+        <b>{work.exercises} exercises · {session.minutes} min</b>
         <button className="chip" onClick={() => setPanel('add')}>Add</button>
       </div>
       <div className="exlist" style={{ marginTop: 8 }}>
