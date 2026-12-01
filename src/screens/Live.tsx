@@ -11,6 +11,7 @@ import { demoUrl } from '../track';
 import { today as todayDate, type Today } from '../today';
 import { useNow } from '../useNow';
 import { Sheet } from '../ui';
+import { Discard } from './Discard';
 
 function readMark(t: Today, ex: BlockExercise, blockId: string, ei: number, i: number): SetMark {
   const key = setKey(blockId, ei, i);
@@ -78,7 +79,7 @@ export function Active() {
                 </div>
               )}
               <SwipeRow kind={block.kind} onOpen={() => open(block, ei)} onReplace={() => { setToday(t => t ? { ...t, openKey: `${block.id}:${ei}` } : t); go({ name: 'replace' }); }} onDelete={() => onDelete(bi, ei, ex.name)}>
-                <Glyph pattern={pat} size={48} />
+                <Glyph exerciseId={ex.exerciseId} pattern={pat} size={48} />
                 <div className="mid">
                   <b>{ex.name}</b>
                   <div className="small muted">{logged}/{ex.sets} logged{ex.load ? ` · ${ex.load.weight} ${profile.units}` : ''}</div>
@@ -90,6 +91,7 @@ export function Active() {
         }))}
       </div>
       <div className="dock">
+        <Discard />
         <button className="primary" data-testid="finish-workout" onClick={() => go(left > 0 ? { name: 'active', warn: true } : { name: 'save' })}>Finish</button>
       </div>
       {route.name === 'active' && route.warn && (
@@ -206,7 +208,7 @@ export function Logging() {
         <span className="grow" />
         <button className="iconbtn" aria-label="Favorite" onClick={() => setProfile(p => ({ ...p, favorites: fav ? (p.favorites ?? []).filter(id => id !== ex.exerciseId) : [...(p.favorites ?? []), ex.exerciseId] }))}><IconHeart on={fav} /></button>
       </div>
-      <div className="hero-media" style={{ height: 120, borderRadius: 18 }}><Glyph pattern={lib?.pattern} size={84} /></div>
+      <div className="hero-media" style={{ height: 200, borderRadius: 18 }}><Glyph exerciseId={ex.exerciseId} pattern={lib?.pattern} size={180} /></div>
       <div className="pills">
         <button onClick={() => document.getElementById('form')?.scrollIntoView({ behavior: 'smooth' })}>Form</button>
         <button onClick={() => setToday(t => t ? { ...t, restUntil: Date.now() + (block.restSec ?? 90) * 1000, restFor: ex.name } : t)}>Rest {fmt(block.restSec ?? 90)}</button>
@@ -331,7 +333,7 @@ export function Replace() {
             });
             back();
           }}>
-            <Glyph pattern={e.pattern} size={44} />
+            <Glyph exerciseId={e.id} pattern={e.pattern} size={44} />
             <div className="mid"><b>{e.name}</b><div className="small muted">{e.pattern}{pr.load ? ` · ${pr.load.weight} ${profile.units}` : ''}</div></div>
           </button>
         );

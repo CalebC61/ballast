@@ -191,7 +191,10 @@ textarea { min-height: 72px; resize: vertical; }
 .day { text-align: center; font-size: 11px; color: var(--mut); }
 .day i { width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; border: 2px solid #333; margin: 0 auto 4px; font-style: normal; font-weight: 800; color: #555; }
 .day.on i { border-color: var(--acc); color: var(--ink); background: var(--acc); }
-.runban { width: 100%; display: flex; justify-content: space-between; align-items: center; background: #062838; color: #fff; border-radius: 16px; padding: 14px 16px; margin: 0 0 12px; font-weight: 800; }
+.runban { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #062838; color: #fff; border-radius: 16px; padding: 8px 10px 8px 16px; margin: 0 0 12px; font-weight: 800; }
+.runban > button { flex: 1; background: transparent; border: 0; color: inherit; font-weight: 800; display: flex; justify-content: space-between; align-items: center; text-align: left; min-height: 48px; }
+.moveart, .pattern-icon { display: block; object-fit: cover; border-radius: 16px; background: #141416; }
+.pattern-icon { display: grid; place-items: center; color: #00d4ff; }
 .runban b { color: var(--acc); font-variant-numeric: tabular-nums; }
 .librow { display: flex; align-items: center; gap: 8px; border-top: 1px solid #26262a; }
 .librow .item { border-top: 0; flex: 1; }

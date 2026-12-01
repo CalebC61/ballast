@@ -9,6 +9,8 @@ import {
 import { scaleSession } from '../readiness';
 import { Sheet } from '../ui';
 import { TIMING, estimateMinutes, reshapeDuration } from '../timing';
+import { startStrength } from '../preview';
+import { Discard } from './Discard';
 
 function firstMain(session: Session) {
   const bi = session.blocks.findIndex(b => b.kind === 'main' && b.exercises.length);
@@ -87,7 +89,7 @@ export function Overview() {
       <div className="exlist" style={{ marginTop: 8 }}>
         {rows.some(r => session.blocks[r.bi].kind === 'warmup') && (
           <button className="exrow" onClick={() => setWarmOpen(v => !v)}>
-            <Glyph pattern="squat" size={48} />
+            <Glyph exerciseId={session.blocks.find(b => b.kind === 'warmup')?.exercises[0]?.exerciseId} pattern="squat" size={48} />
             <div className="mid"><b>Warm-up</b><div className="small muted">{rows.filter(r => session.blocks[r.bi].kind === 'warmup').length} easy moves</div></div>
             <span className="pill">{warmOpen ? 'Hide' : 'Show'}</span>
           </button>
@@ -118,7 +120,7 @@ export function Overview() {
                   window.addEventListener('pointermove', moveEv);
                   window.addEventListener('pointerup', up);
                 }}>⋮⋮</button>
-              <Glyph pattern={pat} size={48} />
+              <Glyph exerciseId={ex.exerciseId} pattern={pat} size={48} />
               <div className="mid" onClick={() => { setMenu(r); setPanel('root'); }} role="button">
                 <b>{ex.name}</b>
                 <div className="small muted">{repLabel(ex)}{ex.load ? ` · ${ex.load.weight} ${profile.units}` : ''}{item?.reasons.includes('TEMPO') ? ' · slow' : ''}{item?.reasons.includes('LEGS_EASY') ? ' · easier' : ''} {rising && <IconUp />}</div>
@@ -132,7 +134,8 @@ export function Overview() {
         })}
       </div>
       <div className="dock">
-        <button className="primary" data-testid="start-workout" onClick={() => { setToday(t => t ? { ...t, startedAt: t.startedAt ?? Date.now() } : t); go({ name: 'active' }); }}>Start workout</button>
+        {started && <Discard />}
+        <button className="primary" data-testid="start-workout" onClick={() => { setToday(t => t ? startStrength(t, Date.now()) : t); go({ name: 'active' }); }}>{started ? 'Resume workout' : 'Start workout'}</button>
       </div>
       {menu && picked && panel !== 'add' && (
         <Sheet title={picked.name} onClose={() => { setMenu(null); setPanel('root'); }}>
@@ -189,7 +192,7 @@ export function Overview() {
           <input className="search" placeholder="Search moves" value={q} onChange={e => setQ(e.target.value)} />
           {DATA.exercises.filter(e => !q.trim() || e.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 40).map(e => (
             <button key={e.id} className="item" onClick={() => { edit(addExercise(DATA, profile, state, session, e)); setPanel('root'); }}>
-              <Glyph pattern={e.pattern} size={40} /><div><b>{e.name}</b><div className="small muted">{e.pattern}</div></div>
+              <Glyph exerciseId={e.id} pattern={e.pattern} size={40} /><div><b>{e.name}</b><div className="small muted">{e.pattern}</div></div>
             </button>
           ))}
         </Sheet>

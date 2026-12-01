@@ -13,7 +13,7 @@ export type Screen =
   | { name: 'save' }
   | { name: 'summary'; id?: string }
   | { name: 'share'; id?: string }
-  | { name: 'cardio' }
+  | { name: 'cardio'; kind?: 'run' | 'jog' | 'ruck' | 'hiit' }
   | { name: 'exercise'; id?: string }
   | { name: 'manual'; forDate?: string };
 
@@ -46,7 +46,10 @@ export function fromHash(raw: string): Screen {
     case 'save': return { name: 'save' };
     case 'summary': return { name: 'summary', id };
     case 'share': return { name: 'share', id };
-    case 'cardio': return { name: 'cardio' };
+    case 'cardio': {
+      const kind = id === 'run' || id === 'jog' || id === 'ruck' || id === 'hiit' ? id : undefined;
+      return { name: 'cardio', kind };
+    }
     case 'exercise': return { name: 'exercise', id };
     case 'manual':
     case 'build': return { name: 'manual', forDate: id };
@@ -73,6 +76,7 @@ export function toHash(s: Screen): string {
     case 'share': return s.id ? `#share/${s.id}` : '#share';
     case 'exercise': return s.id ? `#exercise/${s.id}` : '#exercise';
     case 'manual': return s.forDate ? `#build/${s.forDate}` : '#build';
+    case 'cardio': return s.kind ? `#cardio/${s.kind}` : '#cardio';
     default: return `#${s.name}`;
   }
 }

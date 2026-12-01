@@ -1,20 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../ctx';
-import { DATA, buildSession, clockFor, exById, weekStart } from '../engine';
+import { DATA, buildSession, exById, weekStart } from '../engine';
 import { Glyph, IconGear, Mark, Ring } from '../icons';
-import { cardioDose } from '../crosstalk';
-import { ruckPrescription } from '../engine/cardio';
 import { countWork, muscleLine, readinessScore, sessionFromPicks } from '../plan';
+import { cardioKindOf, previewStrength } from '../preview';
 import { readSettings } from '../settings';
 import { TIMING } from '../timing';
-import { blankToday, today as todayDate, type RunKind } from '../today';
+import { today as todayDate } from '../today';
 import { Sheet } from '../ui';
 import { buildWeek, loggedDates, preferredTypesOf, regenerateRemaining, settingsKey, typeLabel, type WeekDayPlan } from '../week';
 
 const DAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export function Train() {
-  const { profile, state, today, setToday, run, setRun, week, setWeek, go, route, clock, toast } = useApp();
+  const { profile, state, today, setToday, run, setRun, week, setWeek, go, route, toast } = useApp();
   const [genOpen, setGenOpen] = useState(false);
   const [feel, setFeel] = useState<'fresh' | 'normal' | 'beat'>('normal');
   const settings = readSettings(profile);
@@ -45,36 +44,33 @@ export function Train() {
     const i = Math.round(el.scrollLeft / el.clientWidth);
     if (i >= 0 && i <= 6) setIdx(i);
   }
-  function begin(kind: RunKind) {
-    if (run) { go({ name: 'cardio' }); return; }
-    const rx = ruckPrescription(profile);
-    const owned = kind === 'ruck' ? rx.load : (profile.bags.find(b => b.weight > 0)?.weight ?? 0);
-    if (kind === 'ruck' && rx.pack) toast({ text: 'No bag you own is under a third of your bodyweight. Use a pack at the suggested weight.' });
-    const dose = kind === 'hiit' ? null : cardioDose(state, date, kind === 'ruck' ? 'ruck' : kind === 'jog' ? 'jog' : 'run', settings.sessionMinutes, owned);
-    setRun({
-      kind, startedAt: Date.now(), pausedAcc: 0, pauseAt: null, meters: 0,
-      ruck: kind === 'ruck' && dose ? dose.ruck : owned,
-      effort: 'moderate', manual: '',
-      aimMin: dose?.minutes, aimM: dose?.distanceM,
-    });
-    if (dose?.softened) toast({ text: dose.note });
-    if (kind === 'hiit') clock.start(clockFor('tabata', 4), 'Tabata');
-    go({ name: 'cardio' });
+  function busy() {
+    return !!today?.startedAt || !!run;
+  }
+  function openCardio(kind: 'run' | 'jog' | 'ruck' | 'hiit') {
+    if (run && run.kind === kind) { go({ name: 'cardio', kind }); return; }
+    if (busy() && !confirm('Discard the workout in progress and look at this one? It will not be saved.')) return;
+    if (busy()) { setRun(null); setToday(null); }
+    go({ name: 'cardio', kind });
   }
   function openSession(session: NonNullable<WeekDayPlan['session']>, plannedDate: string, plan?: NonNullable<WeekDayPlan['session']>) {
     const same = !!today?.startedAt && today.session.date === plannedDate && today.session.dayName === session.dayName;
-    if (today?.startedAt && !same && !confirm('Replace the workout already in progress?')) return;
-    if (!same) {
-      const dated = { ...session, date: plannedDate };
-      const base = { ...(plan ?? session), date: plannedDate };
-      setToday({ ...blankToday(dated, dated.readiness), plan: base });
-    }
-    go(same ? { name: 'active' } : { name: 'overview' });
+    if (same) { go({ name: 'active' }); return; }
+    if (busy() && !confirm('Discard the workout in progress and look at this one? It will not be saved.')) return;
+    if (run) setRun(null);
+    const dated = { ...session, date: plannedDate };
+    const base = { ...(plan ?? session), date: plannedDate };
+    const draft = previewStrength(dated);
+    draft.plan = base;
+    draft.readiness = dated.readiness;
+    setToday(draft);
+    go({ name: 'overview' });
   }
   function openDay(d: WeekDayPlan) {
     const log = state.log.find(l => l.date === d.date);
     if (log) { go({ name: 'summary', id: log.id }); return; }
-    if (d.type === 'run' || d.type === 'jog' || d.type === 'ruck') { begin(d.type); return; }
+    const cardio = cardioKindOf(d.type);
+    if (cardio) { openCardio(cardio); return; }
     if (d.session) openSession(d.session, d.date);
   }
   function different(d: WeekDayPlan) {
@@ -119,10 +115,16 @@ export function Train() {
           const pat = anchor ? exById(DATA, anchor.exerciseId)?.pattern : d.type === 'ruck' ? 'carry' : 'locomotion';
           const work = d.session ? countWork(d.session) : null;
           return (
-            <button key={d.date} className="hero" onClick={() => d.rest ? undefined : openDay(d)} disabled={d.rest}>
+            <button key={d.date} className="hero" disabled={d.rest}
+              onPointerDown={e => { (e.currentTarget as HTMLButtonElement).dataset.x = String(e.clientX); (e.currentTarget as HTMLButtonElement).dataset.moved = ''; }}
+              onPointerMove={e => {
+                const x = Number((e.currentTarget as HTMLButtonElement).dataset.x || e.clientX);
+                if (Math.abs(e.clientX - x) > 12) (e.currentTarget as HTMLButtonElement).dataset.moved = '1';
+              }}
+              onClick={e => { if ((e.currentTarget as HTMLButtonElement).dataset.moved || d.rest) return; openDay(d); }}>
               <div className="hero-media">
                 <span className="badge">{logged ? 'DONE' : d.rest ? 'REST' : d.date === date ? 'TODAY' : typeLabel(d.type).toUpperCase()}</span>
-                <Glyph pattern={d.rest ? 'core' : pat} size={120} />
+                <Glyph exerciseId={anchor?.exerciseId} pattern={d.rest ? 'core' : pat} size={120} />
               </div>
               <div className="hero-body">
                 <h2>{d.rest ? 'Rest' : d.session?.dayName ?? typeLabel(d.type)}</h2>
@@ -161,9 +163,9 @@ export function Train() {
           {!genOpen ? (
             <>
               <button className="item" onClick={() => setGenOpen(true)}><b>Generate</b></button>
-              <button className="item" onClick={() => begin('run')}><b>Run</b></button>
-              <button className="item" onClick={() => begin('ruck')}><b>Ruck</b></button>
-              <button className="item" onClick={() => begin('hiit')}><b>Intervals</b></button>
+              <button className="item" onClick={() => openCardio('run')}><b>Run</b></button>
+              <button className="item" onClick={() => openCardio('ruck')}><b>Ruck</b></button>
+              <button className="item" onClick={() => openCardio('hiit')}><b>Intervals</b></button>
               <button className="item" onClick={() => go({ name: 'manual', forDate: day?.date })}><b>Build</b></button>
             </>
           ) : (

@@ -5,15 +5,45 @@ import { IconBack } from '../icons';
 import { cardioDose } from '../crosstalk';
 import { ruckPrescription } from '../engine/cardio';
 import { formatDist, hms, kcalFor, loadChoices, paceText, xpFor } from '../plan';
+import { startRun } from '../preview';
 import { readSettings } from '../settings';
 import { runElapsed } from '../track';
 import { newId, today as todayDate, type RunKind } from '../today';
 import { useNow } from '../useNow';
+import { Discard } from './Discard';
 
 const LABEL: Record<RunKind, string> = { run: 'Run', jog: 'Jog', ruck: 'Ruck', hiit: 'Intervals' };
 
+function CardioPlan({ kind, onStart }: { kind: RunKind; onStart: () => void }) {
+  const { profile, state } = useApp();
+  const rx = ruckPrescription(profile);
+  const owned = kind === 'ruck' ? rx.load : 0;
+  const dose = kind === 'hiit' ? null : cardioDose(state, todayDate(), kind === 'ruck' ? 'ruck' : kind === 'jog' ? 'jog' : 'run', readSettings(profile).sessionMinutes, owned);
+  const minutes = dose?.minutes ?? readSettings(profile).sessionMinutes;
+  const meters = dose?.distanceM;
+  const pace = meters && minutes ? paceText(meters, minutes * 60, profile.units) : kind === 'ruck' ? '15–20 min per mile, walking' : 'Easy enough to talk';
+  return (
+    <div>
+      <p className="note">Nothing starts until you press Start. GPS and the clock stay off on this screen.</p>
+      <div className="stats">
+        <div className="stat"><span>Time</span><b>{minutes} min</b></div>
+        <div className="stat"><span>Distance</span><b>{meters ? formatDist(meters, profile.units) : 'Open'}</b></div>
+        <div className="stat"><span>Pace</span><b style={{ fontSize: 16 }}>{pace}</b></div>
+      </div>
+      {kind === 'ruck' && <p className="note">Pack load about {Math.round(owned)} {profile.units}. That stays under a third of your bodyweight. Add distance before you add load.{rx.pack ? ' No bag you own is light enough, so use a pack.' : ''}</p>}
+      {kind === 'hiit' && <p className="note">Intervals. After you start, pick Tabata, EMOM, or 30/30. Keep the hard parts short and the moves simple.</p>}
+      {dose?.note && <p className="note">{dose.note}</p>}
+      <p className="note">Route: stay on a loop you know. Pause if you need to cross a road. The watch starts only from the button below.</p>
+      <div className="dock">
+        <button className="primary" data-testid="start-workout" onClick={onStart}>Start workout</button>
+      </div>
+    </div>
+  );
+}
+
 export function Cardio() {
-  const { profile, state, setState, go, clock, toast, run, setRun } = useApp();
+  const { profile, state, setState, go, clock, toast, run, setRun, route } = useApp();
+  const planned = route.name === 'cardio' ? route.kind : undefined;
   const [more, setMore] = useState(false);
   const now = useNow(!!run && !run.pauseAt);
   const elapsed = run ? runElapsed(run, now) : 0;
@@ -23,17 +53,20 @@ export function Cardio() {
     return run?.meters ?? 0;
   })();
 
-  function begin(kind: RunKind) {
+  function planFor(kind: RunKind) {
     const rx = ruckPrescription(profile);
-    const owned = kind === 'ruck' ? rx.load : (profile.bags.find(b => b.weight > 0)?.weight ?? 0);
+    const owned = kind === 'ruck' ? rx.load : 0;
+    const dose = kind === 'hiit' ? null : cardioDose(state, todayDate(), kind === 'ruck' ? 'ruck' : kind === 'jog' ? 'jog' : 'run', readSettings(profile).sessionMinutes, owned);
+    return { rx, owned, dose };
+  }
+  function start(kind: RunKind) {
+    const { rx, dose, owned } = planFor(kind);
     if (kind === 'ruck' && rx.pack) toast({ text: 'No bag you own is under a third of your bodyweight. Use a pack at the suggested weight.' });
-    const dose = kind === 'hiit' ? null : cardioDose(state, todayDate(), kind === 'ruck' ? 'ruck' : 'run', readSettings(profile).sessionMinutes, owned);
-    setRun({
-      kind, startedAt: Date.now(), pausedAcc: 0, pauseAt: null, meters: 0,
-      ruck: kind === 'ruck' && dose ? dose.ruck : owned,
-      effort: 'moderate', manual: '',
-      aimMin: dose?.minutes, aimM: dose?.distanceM,
-    });
+    setRun(startRun(kind, Date.now(), {
+      minutes: dose?.minutes,
+      meters: dose?.distanceM,
+      ruck: kind === 'ruck' ? (dose?.ruck || owned) : 0,
+    }));
     if (dose?.softened) toast({ text: dose.note });
     if (kind === 'hiit') clock.start(clockFor('tabata', 4), 'Tabata');
   }
@@ -67,15 +100,16 @@ export function Cardio() {
     <div>
       <div className="top">
         <button className="back" aria-label="Back" onClick={() => go({ name: 'train' })}><IconBack /></button>
-        <h1>{run ? LABEL[run.kind] : 'Cardio'}</h1>
+        <h1>{run ? LABEL[run.kind] : planned ? LABEL[planned] : 'Cardio'}</h1>
       </div>
-      {!run && (
+      {!run && !planned && (
         <div className="exlist">
           {(['run', 'ruck', 'hiit'] as const).map(k => (
-            <button key={k} className="alt" onClick={() => begin(k)}><b>{LABEL[k]}</b></button>
+            <button key={k} className="alt" onClick={() => go({ name: 'cardio', kind: k })}><b>{LABEL[k]}</b><span className="small muted">See the plan, then start</span></button>
           ))}
         </div>
       )}
+      {!run && planned && <CardioPlan kind={planned} onStart={() => start(planned)} />}
       {run && (
         <>
           {run.aimMin ? <p className="note">Aim for about {run.aimMin} min{run.aimM ? ` · ${formatDist(run.aimM, profile.units)}` : ''}.</p> : null}
@@ -113,6 +147,7 @@ export function Cardio() {
             </>
           )}
           <div className="dock">
+            <Discard />
             {run.pauseAt ? <button className="ghost" onClick={resume}>Resume</button> : <button className="ghost" onClick={pause}>Pause</button>}
             <button className="primary" onClick={finish}>Finish</button>
           </div>

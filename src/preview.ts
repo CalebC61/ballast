@@ -1,0 +1,41 @@
+import type { Session } from './engine';
+import { blankToday, type ActiveRun, type RunKind, type Today } from './today';
+
+const CARDIO = new Set(['run', 'jog', 'ruck', 'hiit', 'intervals']);
+
+/** What a Train tile is allowed to do. It never starts a clock. */
+export function tileAction(type: string): 'cardio' | 'strength' | 'rest' {
+  if (type === 'rest') return 'rest';
+  if (CARDIO.has(type)) return 'cardio';
+  return 'strength';
+}
+
+export function cardioKindOf(type: string): RunKind | null {
+  if (type === 'run' || type === 'jog' || type === 'ruck' || type === 'hiit') return type;
+  if (type === 'intervals') return 'hiit';
+  return null;
+}
+
+/** Opening a strength day prepares the overview. The clock stays off until Start. */
+export function previewStrength(session: Session): Today {
+  const draft = blankToday(session);
+  delete draft.startedAt;
+  return draft;
+}
+
+export function startStrength(today: Today, now: number): Today {
+  return { ...today, startedAt: today.startedAt ?? now, place: 'active' };
+}
+
+export function startRun(kind: RunKind, now: number, plan: { minutes?: number; meters?: number; ruck?: number } = {}): ActiveRun {
+  return {
+    kind, startedAt: now, pausedAcc: 0, pauseAt: null, meters: 0,
+    ruck: plan.ruck ?? 0, effort: 'moderate', manual: '',
+    aimMin: plan.minutes, aimM: plan.meters,
+  };
+}
+
+/** Drop an accidental workout. History is the same object, with nothing added. */
+export function discardWorkout<T extends { log: unknown[] }>(state: T) {
+  return { today: null as Today | null, run: null as ActiveRun | null, state };
+}

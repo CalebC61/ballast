@@ -13,6 +13,7 @@ import { Feed } from './screens/Feed';
 import { Build } from './screens/Build';
 import { ExerciseDetail, Library } from './screens/Library';
 import { Active, Logging, Replace } from './screens/Live';
+import { Discard } from './screens/Discard';
 import { Overview } from './screens/Overview';
 import { Onboarding, Profile as ProfileScreen } from './screens/Profile';
 import { Progress } from './screens/Progress';
@@ -208,15 +209,20 @@ function RestWatcher() {
 }
 
 function RunBanner() {
-  const { run, route, go } = useApp();
+  const { run, today, route, go } = useApp();
   const now = useNow(!!run && !run.pauseAt);
-  if (!run || route.name === 'cardio') return null;
-  const label = run.kind === 'hiit' ? 'Intervals' : run.kind[0].toUpperCase() + run.kind.slice(1);
+  const strength = !!today?.startedAt;
+  if (!run && !strength) return null;
+  if (route.name === 'cardio' || route.name === 'active' || route.name === 'logging' || route.name === 'overview') return null;
+  const label = run ? (run.kind === 'hiit' ? 'Intervals' : run.kind[0].toUpperCase() + run.kind.slice(1)) : 'Workout';
   return (
-    <button className="runban" onClick={() => go({ name: 'cardio' })}>
-      <span>{label} in progress</span>
-      <b>{hms(runElapsed(run, now))}</b>
-    </button>
+    <div className="runban">
+      <button onClick={() => go(run ? { name: 'cardio', kind: run.kind } : { name: 'active' })}>
+        <span>{label} in progress</span>
+        {run && <b>{hms(runElapsed(run, now))}</b>}
+      </button>
+      <Discard label="Discard" />
+    </div>
   );
 }
 

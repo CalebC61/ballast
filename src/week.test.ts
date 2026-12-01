@@ -19,7 +19,6 @@ describe('week plan', () => {
   });
   it('builds each lifting day to about the chosen duration and the chosen format', () => {
     const strength = week.days[2].session!;
-    const emom = week.days[2].session!;
     for (const s of [strength]) {
       const est = estimateMinutes(s);
       expect(Math.abs(est - s.minutes)).toBeLessThan(1.5);
