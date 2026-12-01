@@ -7,6 +7,7 @@ export interface Profile {
   units: Units; bodyweight: number; bags: Bag[]; kettlebells: Kettlebell[];
   experience: 1 | 2 | 3; programId: string; eventDate?: string; startDate: string;
   daysPerWeek: number; sessionMinutes: number; excluded: string[]; painAreas: string[]; unlockAdvanced: boolean; restCompound?: number; restAccessory?: number;
+  name?: string; notify?: boolean; favorites?: string[];
 }
 export interface Exercise { id: string; name: string; pattern: string; hold: string; stance: string; plane: string; level: number; ballistic: boolean; overhead: boolean; needsHandles: boolean; usesBag: boolean; dose: 'reps' | 'time' | 'distance'; cue: string; demoSearch: string; ladder: string }
 export interface Ladder { id: string; pattern: string; rungs: string[] }
@@ -30,6 +31,12 @@ export interface WorkoutBlock { id: string; kind: 'warmup' | 'main' | 'finisher'
 export type SessionKind = 'full' | 'wod';
 export interface Session { kind?: SessionKind; blocks: WorkoutBlock[]; date: string; dayName: string; programId: string; blockName: string; week: number; deload: boolean; readiness: Readiness; minutes: number; items: SessionItem[]; finisher?: Finisher; why: string; reasons: string[] }
 export interface ItemResult { exerciseId: string; ladder: string; repsDone: number[]; rating?: Rating; pain?: string; deload?: boolean }
-export interface LogEntry { id: string; date: string; kind: 'session' | 'offplan'; session?: Session; results?: ItemResult[]; note?: string; offplan?: { type: string; minutes: number; effort: 'low' | 'moderate' | 'hard' }; finisherScore?: string }
-export interface AppState { patterns: Record<string, PatternState>; paused: Record<string, string>; weekSetAdj: number; weekAdjFor?: string; log: LogEntry[] }
+export interface LogEntry {
+  id: string; date: string; kind: 'session' | 'offplan'; session?: Session; results?: ItemResult[]; note?: string;
+  offplan?: { type: string; minutes: number; effort: 'low' | 'moderate' | 'hard'; distanceM?: number; ruck?: number; kcal?: number };
+  finisherScore?: string; title?: string; volume?: number; kcal?: number; xp?: number; seconds?: number; sets?: number; distanceM?: number; liked?: boolean; photo?: string;
+}
+export interface SavedWorkout { id: string; name: string; exerciseIds: string[]; created: string }
+export interface WeightPoint { date: string; weight: number }
+export interface AppState { patterns: Record<string, PatternState>; paused: Record<string, string>; weekSetAdj: number; weekAdjFor?: string; log: LogEntry[]; workouts?: SavedWorkout[]; weightLog?: WeightPoint[] }
 export interface Data { exercises: Exercise[]; ladders: Ladder[]; factors: Factors; engine: EngineCfg; programs: Program[]; formats: Format[]; reasons: Record<string, string> }

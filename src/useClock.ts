@@ -25,3 +25,4 @@ export function useClock(vibrate = true) {
     clear: () => setC({ cfg: null, label: '', startAt: null, pausedAt: null, pausedAcc: 0, rounds: 0 }),
   };
 }
+export type Clock = ReturnType<typeof useClock>;

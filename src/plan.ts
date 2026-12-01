@@ -1,0 +1,556 @@
+import {
+  DATA, addDays, clockFor, daysBetween, describeFormat, eli, exById, isEligible, ownedLoads, snapToBag, startEliMax, weekStart,
+  type AppState, type BlockExercise, type Data, type Exercise, type ItemResult, type Load, type Profile, type Session, type SessionItem, type Units, type WorkoutBlock,
+} from './engine';
+
+export interface SetMark { reps: number; weight: number; logged: boolean }
+export type RepStyle = 'straight' | 'pyramid' | 'reverse';
+
+export const exKey = (blockId: string, ei: number) => `${blockId}:${ei}`;
+export const setKey = (blockId: string, ei: number, set: number) => `${blockId}:${ei}:${set}`;
+
+export function parseKey(key: string | undefined): { blockId: string; ei: number } | null {
+  if (!key) return null;
+  const i = key.lastIndexOf(':');
+  if (i < 0) return null;
+  const ei = Number(key.slice(i + 1));
+  if (Number.isNaN(ei)) return null;
+  return { blockId: key.slice(0, i), ei };
+}
+
+export function findEx(session: Session, key: string | undefined) {
+  const p = parseKey(key);
+  if (!p) return null;
+  const bi = session.blocks.findIndex(b => b.id === p.blockId);
+  if (bi < 0) return null;
+  const ex = session.blocks[bi].exercises[p.ei];
+  if (!ex) return null;
+  return { bi, ei: p.ei, block: session.blocks[bi], ex };
+}
+
+export function firstWorkKey(session: Session) {
+  for (const b of session.blocks) {
+    if (b.kind === 'warmup' || b.kind === 'cooldown' || !b.exercises.length) continue;
+    return exKey(b.id, 0);
+  }
+  const any = session.blocks.find(b => b.exercises.length);
+  return any ? exKey(any.id, 0) : '';
+}
+
+const MUSCLE: Record<string, Record<string, number>> = {
+  squat: { Quads: 1, Glutes: 0.6 },
+  lunge: { Quads: 1, Glutes: 0.5 },
+  hinge: { Hamstrings: 1, Glutes: 0.7 },
+  pull: { Back: 1, Arms: 0.6 },
+  hpress: { Shoulders: 1, Arms: 0.4 },
+  vpress: { Shoulders: 1, Arms: 0.35 },
+  shoulder: { Shoulders: 1 },
+  carry: { Core: 0.8, Back: 0.45 },
+  core: { Core: 1 },
+  locomotion: { Engine: 1, Quads: 0.35 },
+  power: { Engine: 0.7, Quads: 0.4, Back: 0.3 },
+  complex: { Engine: 0.5, Core: 0.4, Back: 0.3 },
+};
+
+export const MUSCLE_ORDER = ['Quads', 'Hamstrings', 'Glutes', 'Back', 'Shoulders', 'Arms', 'Core', 'Engine'];
+
+export function patternMuscles(pattern: string) {
+  return MUSCLE[pattern] ?? { Engine: 0.5 };
+}
+
+export function muscleZone(name: string) {
+  if (name === 'Quads' || name === 'Hamstrings' || name === 'Glutes') return 'legs';
+  if (name === 'Back') return 'back';
+  if (name === 'Shoulders') return 'shoulders';
+  if (name === 'Arms') return 'arms';
+  if (name === 'Core') return 'core';
+  return 'full';
+}
+
+export function sessionMuscles(session: Session) {
+  const acc: Record<string, number> = {};
+  for (const b of session.blocks) for (const ex of b.exercises) {
+    const pat = exById(DATA, ex.exerciseId)?.pattern ?? '';
+    for (const [m, w] of Object.entries(patternMuscles(pat))) acc[m] = (acc[m] ?? 0) + w * ex.sets;
+  }
+  const total = Object.values(acc).reduce((a, b) => a + b, 0) || 1;
+  return Object.entries(acc).sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, pct: Math.round(100 * n / total), n }));
+}
+
+export function muscleLine(session: Session, n = 4) {
+  const top = sessionMuscles(session).slice(0, n).map(m => m.name);
+  return top.length ? top.join(', ') : 'Full body';
+}
+
+export function countWork(session: Session) {
+  let exercises = 0, sets = 0;
+  for (const b of session.blocks) {
+    if (b.kind === 'cooldown') continue;
+    for (const ex of b.exercises) { exercises++; if (b.kind !== 'warmup') sets += ex.sets; }
+  }
+  return { exercises, sets };
+}
+
+export function freshIds(state: AppState, session: Session) {
+  const seen = new Set<string>();
+  for (const l of state.log) for (const i of l.session?.items ?? []) seen.add(i.exerciseId);
+  const ids = new Set<string>();
+  for (const b of session.blocks) for (const ex of b.exercises) if (!seen.has(ex.exerciseId)) ids.add(ex.exerciseId);
+  return ids;
+}
+
+export function repLabel(ex: BlockExercise) {
+  if (ex.dose === 'distance') return typeof ex.amount === 'string' ? ex.amount : `${ex.amount ?? 20} m`;
+  if (ex.dose === 'time') return typeof ex.amount === 'string' ? ex.amount : `${ex.amount ?? 30} s`;
+  const r = ex.reps.length ? ex.reps : [8];
+  const body = r.every(x => x === r[0]) ? String(r[0]) : r.join('/');
+  return `${ex.sets} × ${body}`;
+}
+
+export function hms(sec: number) {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+
+export function weekday(date: string) {
+  return new Date(date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long' });
+}
+
+export function kgOf(weight: number, units: Units) { return units === 'kg' ? weight : weight / 2.20462; }
+
+export function kcalFor(minutes: number, bodyweight: number, units: Units, kind: 'strength' | 'run' | 'jog' | 'ruck' | 'hiit' = 'strength') {
+  const met = kind === 'run' ? 9.8 : kind === 'jog' ? 7 : kind === 'ruck' ? 8 : kind === 'hiit' ? 10 : 6;
+  return Math.max(0, Math.round(met * kgOf(bodyweight, units) * (Math.max(0, minutes) / 60)));
+}
+
+export function xpFor(sets: number, volume: number, minutes: number) {
+  return Math.round(sets * 15 + volume / 80 + minutes);
+}
+
+export function levelFromXp(xp: number) {
+  let level = 1, need = 200, left = Math.max(0, xp);
+  while (left >= need && level < 99) { left -= need; level++; need = Math.round(need * 1.22); }
+  return { level, into: left, need };
+}
+
+export function totalXp(state: AppState) {
+  return state.log.reduce((a, l) => a + (l.xp ?? ((l.kind === 'offplan' ? (l.offplan?.minutes ?? 0) : 0) + (l.results?.length ?? 0) * 15)), 0);
+}
+
+export function weekDates(date: string) {
+  const ws = weekStart(date);
+  return Array.from({ length: 7 }, (_, i) => addDays(ws, i));
+}
+
+export function logsThisWeek(state: AppState, date: string) {
+  const days = new Set(weekDates(date));
+  return state.log.filter(l => days.has(l.date));
+}
+
+export function trainedDays(state: AppState, date: string) {
+  return new Set(logsThisWeek(state, date).map(l => l.date)).size;
+}
+
+export function streakWeeks(state: AppState, date: string) {
+  let n = 0;
+  let cursor = date;
+  for (let i = 0; i < 52; i++) {
+    const days = new Set(weekDates(cursor));
+    const hit = state.log.some(l => days.has(l.date));
+    if (!hit) break;
+    n++;
+    cursor = addDays(weekStart(cursor), -1);
+  }
+  return n;
+}
+
+export function readinessScore(state: AppState, date: string) {
+  const sessions = state.log.filter(l => l.kind === 'session').sort((a, b) => b.date.localeCompare(a.date));
+  const last = sessions[0];
+  if (!last) return { score: 88, label: 'Ready to train' };
+  const gap = daysBetween(last.date, date);
+  if (gap <= 0) return { score: 68, label: 'Already trained' };
+  if (gap >= 6) return { score: 90, label: 'Ready to train' };
+  const hard = (last.results ?? []).filter(r => (r.rating ?? 'hard') === 'hard').length;
+  const denom = Math.max(1, last.results?.length ?? 1);
+  if (gap === 1 && hard / denom > 0.5) return { score: 56, label: 'Go easier today' };
+  if (gap === 1) return { score: 76, label: 'Ready to train' };
+  return { score: 84, label: 'Ready to train' };
+}
+
+export function setsByMuscle(state: AppState, date: string) {
+  const acc: Record<string, number> = {};
+  for (const m of MUSCLE_ORDER) acc[m] = 0;
+  for (const l of logsThisWeek(state, date)) {
+    if (l.kind === 'offplan') { acc.Engine += 1; continue; }
+    for (const item of l.session?.items ?? []) {
+      const res = l.results?.find(r => r.exerciseId === item.exerciseId);
+      const sets = res?.repsDone?.length || item.sets;
+      const pat = exById(DATA, item.exerciseId)?.pattern ?? '';
+      for (const [m, w] of Object.entries(patternMuscles(pat))) acc[m] = (acc[m] ?? 0) + w * sets;
+    }
+  }
+  return MUSCLE_ORDER.map(name => ({ name, sets: Math.round(acc[name] ?? 0) }));
+}
+
+export function historyFor(state: AppState, exerciseId: string) {
+  const rows: { date: string; weight?: number; reps: number[]; rating?: string }[] = [];
+  for (const l of state.log) {
+    const item = l.session?.items.find(i => i.exerciseId === exerciseId);
+    const res = l.results?.find(r => r.exerciseId === exerciseId);
+    if (!item && !res) continue;
+    rows.push({ date: l.date, weight: item?.load?.weight, reps: res?.repsDone?.length ? res.repsDone : (item?.reps ?? []), rating: res?.rating });
+  }
+  return rows.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export function defaultMark(ex: BlockExercise, setIndex: number, dropWeight?: number): SetMark {
+  const reps = ex.dose === 'reps' ? (ex.reps[setIndex] ?? ex.reps[0] ?? 8) : (typeof ex.amount === 'number' ? ex.amount : 1);
+  const weight = dropWeight ?? ex.load?.weight ?? 0;
+  return { reps, weight, logged: false };
+}
+
+export function tally(session: Session, marks: Record<string, SetMark> = {}) {
+  let volume = 0, logged = 0, planned = 0;
+  for (const b of session.blocks) {
+    if (b.kind === 'cooldown') continue;
+    b.exercises.forEach((ex, ei) => {
+      for (let i = 0; i < ex.sets; i++) {
+        planned++;
+        const m = marks[setKey(b.id, ei, i)];
+        if (!m?.logged) continue;
+        logged++;
+        const reps = ex.dose === 'reps' ? (Number(m.reps) || 0) : 1;
+        volume += (Number(m.weight) || 0) * reps;
+      }
+    });
+  }
+  return { volume: Math.round(volume), logged, planned };
+}
+
+export function resultsFrom(session: Session, marks: Record<string, SetMark>, prev: Record<string, ItemResult>): ItemResult[] {
+  const out: ItemResult[] = [];
+  for (const item of session.items) {
+    let repsDone: number[] = [];
+    for (const b of session.blocks) b.exercises.forEach((ex, ei) => {
+      if (ex.exerciseId !== item.exerciseId || b.kind === 'warmup') return;
+      const got: number[] = [];
+      for (let i = 0; i < ex.sets; i++) {
+        const m = marks[setKey(b.id, ei, i)];
+        if (m?.logged) got.push(ex.dose === 'reps' ? Number(m.reps) || 0 : (ex.reps[i] ?? 1));
+      }
+      if (got.length) repsDone = got;
+    });
+    if (!repsDone.length) continue;
+    const old = prev[item.exerciseId];
+    out.push({ exerciseId: item.exerciseId, ladder: item.ladder, repsDone, rating: old?.rating, pain: old?.pain, deload: session.deload });
+  }
+  return out;
+}
+
+export function styleReps(n: number, top: number, style: RepStyle): number[] {
+  const t = Math.max(3, Math.round(top) || 8);
+  const count = Math.max(1, n);
+  if (style === 'straight') return Array(count).fill(t);
+  if (style === 'reverse') return Array.from({ length: count }, (_, i) => Math.max(3, t - i * 2));
+  return Array.from({ length: count }, (_, i) => {
+    const dist = Math.abs(i - (count - 1) / 2);
+    return Math.max(3, t - Math.round(dist * 2));
+  });
+}
+
+export function heavySingle(weight: number, reps: number) {
+  if (!weight || !reps) return 0;
+  return Math.round(weight * (1 + reps / 30));
+}
+
+export function prescribe(d: Data, p: Profile, st: AppState, ex: Exercise) {
+  const ps = st.patterns[ex.ladder];
+  const sets = Math.min(6, Math.max(2, ps?.reps?.length || 3));
+  let reps = ps?.reps?.length
+    ? Array.from({ length: sets }, (_, i) => ps.reps[Math.min(i, ps.reps.length - 1)])
+    : Array(sets).fill(ex.dose === 'reps' ? 8 : 1);
+  if (ex.dose !== 'reps') reps = Array(sets).fill(1);
+  let load: Load | undefined;
+  let effort: number | undefined;
+  if (ex.usesBag && p.bodyweight > 0) {
+    const target = ps?.lastEli ?? startEliMax(p);
+    const snapped = snapToBag(ex, target, p, d.factors);
+    if (snapped) { load = snapped.load; effort = snapped.eli; }
+  }
+  const amount = ex.dose === 'distance' ? 40 : ex.dose === 'time' ? 30 : undefined;
+  return { sets, reps: reps.slice(0, sets), load, eli: effort, amount };
+}
+
+function refresh(b: WorkoutBlock) {
+  if (b.kind === 'warmup' || b.kind === 'cooldown' || !b.exercises.length) return;
+  const info = describeFormat(b.formatId, b.clock, b.exercises.length, b.rounds, b.restSec);
+  b.formatName = info.name;
+  b.summary = info.summary;
+  b.howTo = info.howTo;
+}
+
+function reindex(session: Session): Session {
+  const letters = 'ABCDEFGH';
+  let n = 0;
+  const used = new Set<SessionItem>();
+  const items: SessionItem[] = [];
+  for (const b of session.blocks) {
+    if (b.kind !== 'main') continue;
+    const L = letters[n] ?? 'X';
+    n++;
+    if (b.exercises.length > 1 && b.formatId === 'strength') b.formatId = 'superset';
+    const anchor = b.exercises.some(ex => session.items.find(i => i.exerciseId === ex.exerciseId)?.anchor);
+    if (b.exercises.length > 1) b.title = `${L} · Superset`;
+    else b.title = `${L} · ${anchor ? 'Main lift' : 'Lift'}`;
+    b.rounds = Math.max(1, ...b.exercises.map(e => e.sets));
+    b.exercises.forEach((ex, ei) => {
+      ex.tag = b.exercises.length > 1 ? `${L}${ei + 1}` : undefined;
+      const prev = session.items.find(i => i.exerciseId === ex.exerciseId && !used.has(i));
+      const item: SessionItem = prev
+        ? { ...prev, name: ex.name, sets: ex.sets, reps: [...ex.reps], load: ex.load, dose: ex.dose, amount: typeof ex.amount === 'number' ? ex.amount : prev.amount }
+        : { slot: 'extra', exerciseId: ex.exerciseId, name: ex.name, ladder: exById(DATA, ex.exerciseId)?.ladder ?? ex.exerciseId, sets: ex.sets, reps: [...ex.reps], dose: ex.dose, load: ex.load, amount: typeof ex.amount === 'number' ? ex.amount : undefined, reasons: [], anchor: false };
+      if (prev) used.add(prev);
+      ex.itemIdx = items.length;
+      items.push(item);
+    });
+    refresh(b);
+  }
+  if (items[0]) items[0].anchor = items.length === 1 ? true : items[0].anchor;
+  session.items = items;
+  return session;
+}
+
+export function moveRow(session: Session, from: number, to: number): Session {
+  const s = structuredClone(session);
+  const rows: BlockExercise[] = [];
+  const counts: number[] = [];
+  for (const b of s.blocks) {
+    if (b.kind === 'cooldown') continue;
+    counts.push(b.exercises.length);
+    rows.push(...b.exercises);
+  }
+  if (from < 0 || to < 0 || from >= rows.length || to >= rows.length || from === to) return s;
+  const [row] = rows.splice(from, 1);
+  rows.splice(to, 0, row);
+  let k = 0;
+  let ci = 0;
+  for (const b of s.blocks) {
+    if (b.kind === 'cooldown') continue;
+    const n = counts[ci++];
+    b.exercises = rows.slice(k, k + n);
+    k += n;
+  }
+  return reindex(s);
+}
+
+export function removeAt(session: Session, bi: number, ei: number): Session {
+  const s = structuredClone(session);
+  const block = s.blocks[bi];
+  if (!block) return s;
+  const [ex] = block.exercises.splice(ei, 1);
+  if (ex && s.finisher) s.finisher.items = s.finisher.items.filter(i => i.exerciseId !== ex.exerciseId);
+  if (!block.exercises.length && block.kind !== 'warmup') s.blocks.splice(bi, 1);
+  if (ex) s.items = s.items.filter(i => i.exerciseId !== ex.exerciseId);
+  return reindex(s);
+}
+
+export function replaceAt(d: Data, p: Profile, st: AppState, session: Session, bi: number, ei: number, next: Exercise): Session {
+  const s = structuredClone(session);
+  const slot = s.blocks[bi]?.exercises[ei];
+  if (!slot) return s;
+  const oldId = slot.exerciseId;
+  const pr = prescribe(d, p, st, next);
+  slot.exerciseId = next.id;
+  slot.name = next.name;
+  slot.cue = next.cue;
+  slot.dose = next.dose;
+  slot.load = pr.load;
+  slot.amount = pr.amount;
+  slot.reps = pr.reps.slice(0, slot.sets);
+  while (slot.reps.length < slot.sets) slot.reps.push(slot.reps[slot.reps.length - 1] ?? 8);
+  const item = s.items.find(i => i.exerciseId === oldId);
+  if (item) {
+    item.exerciseId = next.id; item.name = next.name; item.ladder = next.ladder; item.load = pr.load; item.eli = pr.eli;
+    item.dose = next.dose; item.reps = [...slot.reps]; item.sets = slot.sets; item.amount = pr.amount;
+  }
+  const fin = s.finisher?.items.find(i => i.exerciseId === oldId);
+  if (fin) { fin.exerciseId = next.id; fin.name = next.name; fin.load = pr.load; }
+  return reindex(s);
+}
+
+export function setSets(session: Session, bi: number, ei: number, sets: number): Session {
+  const s = structuredClone(session);
+  const ex = s.blocks[bi]?.exercises[ei];
+  if (!ex) return s;
+  const n = Math.max(1, Math.min(12, Math.round(sets)));
+  const base = ex.reps[0] ?? 8;
+  ex.sets = n;
+  ex.reps = Array.from({ length: n }, (_, i) => ex.reps[i] ?? base);
+  return reindex(s);
+}
+
+export function applyStyle(session: Session, bi: number, ei: number, style: RepStyle): Session {
+  const s = structuredClone(session);
+  const ex = s.blocks[bi]?.exercises[ei];
+  if (!ex) return s;
+  const top = Math.max(...ex.reps, 8);
+  ex.reps = styleReps(ex.sets, top, style);
+  return reindex(s);
+}
+
+export function setRepTarget(session: Session, bi: number, ei: number, reps: number): Session {
+  const s = structuredClone(session);
+  const ex = s.blocks[bi]?.exercises[ei];
+  if (!ex) return s;
+  const n = Math.max(1, Math.round(reps) || 8);
+  ex.reps = Array(ex.sets).fill(n);
+  return reindex(s);
+}
+
+export function supersetWithNeighbor(session: Session, bi: number, ei: number): Session {
+  const s = structuredClone(session);
+  const rows: { bi: number; ei: number }[] = [];
+  s.blocks.forEach((b, i) => { if (b.kind !== 'cooldown') b.exercises.forEach((_, j) => rows.push({ bi: i, ei: j })); });
+  const idx = rows.findIndex(r => r.bi === bi && r.ei === ei);
+  const neighbor = rows[idx - 1] ?? rows[idx + 1];
+  if (!neighbor || neighbor.bi === bi) return s;
+  const [ex] = s.blocks[bi].exercises.splice(ei, 1);
+  if (!ex) return s;
+  s.blocks[neighbor.bi].exercises.push(ex);
+  s.blocks[neighbor.bi].formatId = 'superset';
+  if (!s.blocks[bi].exercises.length) s.blocks.splice(bi, 1);
+  return reindex(s);
+}
+
+export function setExerciseLoad(d: Data, p: Profile, session: Session, bi: number, ei: number, load: Load | undefined): Session {
+  const s = structuredClone(session);
+  const ex = s.blocks[bi]?.exercises[ei];
+  if (!ex) return s;
+  ex.load = load;
+  const item = s.items.find(i => i.exerciseId === ex.exerciseId);
+  const lib = exById(d, ex.exerciseId);
+  if (item) {
+    item.load = load;
+    if (lib && load && p.bodyweight > 0) {
+      try { item.eli = eli(lib, load.weight, p.bodyweight, load.handles, d.factors); } catch { /* keep previous */ }
+    }
+  }
+  return s;
+}
+
+export function addExercise(d: Data, p: Profile, st: AppState, session: Session, exercise: Exercise): Session {
+  const s = structuredClone(session);
+  if (s.blocks.some(b => b.exercises.some(e => e.exerciseId === exercise.id))) return s;
+  const pr = prescribe(d, p, st, exercise);
+  const be: BlockExercise = { exerciseId: exercise.id, name: exercise.name, sets: pr.sets, reps: pr.reps, dose: exercise.dose, amount: pr.amount, load: pr.load, cue: exercise.cue };
+  let i = 1;
+  while (s.blocks.some(b => b.id === `main${i}`)) i++;
+  const rest = p.restAccessory ?? d.engine.rest?.accessory ?? 90;
+  const clock = { mode: 'rest' as const, minutes: rest / 60 };
+  const block: WorkoutBlock = {
+    id: `main${i}`, kind: 'main', title: 'Lift', formatId: 'strength', formatName: 'Straight sets', summary: '', howTo: [],
+    clock, restSec: rest, rounds: pr.sets, exercises: [be],
+  };
+  const cd = s.blocks.findIndex(b => b.kind === 'cooldown');
+  s.blocks.splice(cd < 0 ? s.blocks.length : cd, 0, block);
+  s.items.push({ slot: 'extra', exerciseId: exercise.id, name: exercise.name, ladder: exercise.ladder, load: pr.load, eli: pr.eli, sets: pr.sets, reps: [...pr.reps], dose: exercise.dose, amount: pr.amount, reasons: [], anchor: false });
+  return reindex(s);
+}
+
+function strengthBlock(id: string, title: string, exercises: BlockExercise[], rest: number): WorkoutBlock {
+  const clock = { mode: 'rest' as const, minutes: rest / 60 };
+  const rounds = Math.max(...exercises.map(e => e.sets));
+  const info = describeFormat(exercises.length > 1 ? 'superset' : 'strength', clock, exercises.length, rounds, rest);
+  return { id, kind: 'main', title, formatId: exercises.length > 1 ? 'superset' : 'strength', formatName: info.name, summary: info.summary, howTo: info.howTo, clock, restSec: rest, rounds, exercises };
+}
+
+export function sessionFromPicks(d: Data, p: Profile, st: AppState, date: string, ids: string[], name: string): Session {
+  const picks = ids.map(id => exById(d, id)).filter((e): e is Exercise => !!e);
+  const items: SessionItem[] = picks.map((ex, idx) => {
+    const pr = prescribe(d, p, st, ex);
+    return { slot: idx ? 'extra' : 'primary', exerciseId: ex.id, name: ex.name, ladder: ex.ladder, load: pr.load, eli: pr.eli, sets: pr.sets, reps: pr.reps, dose: ex.dose, amount: pr.amount, reasons: [], anchor: idx === 0 };
+  });
+  const restA = p.restAccessory ?? d.engine.rest?.accessory ?? 90;
+  const restC = p.restCompound ?? d.engine.rest?.compound ?? 120;
+  const used = new Set(picks.map(e => e.id));
+  const warm = d.exercises.filter(e => e.level <= 1 && !e.ballistic && !used.has(e.id) && isEligible(e, p, st, date, 'normal', [])).slice(0, 2);
+  const wmin = 4;
+  const wInfo = describeFormat('flow', { mode: 'countup', minutes: wmin }, warm.length, 2);
+  const blocks: WorkoutBlock[] = [{
+    id: 'warmup', kind: 'warmup', title: 'Warm-up', formatId: 'flow', formatName: wInfo.name, summary: wInfo.summary, howTo: wInfo.howTo,
+    clock: { mode: 'countup', minutes: wmin }, rounds: 2,
+    exercises: warm.map(e => ({ exerciseId: e.id, name: e.name, sets: 1, reps: [e.dose === 'reps' ? 8 : 1], dose: e.dose, amount: e.dose === 'time' ? 20 : e.dose === 'distance' ? 20 : undefined, cue: e.cue, load: e.usesBag ? snapToBag(e, startEliMax(p) * 0.5, p, d.factors)?.load : undefined })),
+  }];
+  items.forEach((it, idx) => {
+    const ex = picks[idx];
+    blocks.push(strengthBlock(`main${idx + 1}`, `${'ABCDEFGH'[idx] ?? 'X'} · ${it.anchor ? 'Main lift' : 'Lift'}`, [{
+      exerciseId: it.exerciseId, name: it.name, sets: it.sets, reps: it.reps, dose: it.dose, amount: it.amount, load: it.load, cue: ex.cue, itemIdx: idx,
+    }], it.anchor ? restC : restA));
+  });
+  blocks.push({ id: 'cooldown', kind: 'cooldown', title: 'Cool-down', formatId: 'flow', formatName: 'Cool-down', summary: '3 min easy', howTo: ['Walk easy until your breathing settles.', 'Rate what you lifted, then save the workout.'], clock: { mode: 'countup', minutes: 3 }, exercises: [] });
+  const minutes = Math.max(20, Math.min(p.sessionMinutes || 45, 10 + items.reduce((a, i) => a + i.sets * 2, 0)));
+  return { kind: 'full', blocks, date, dayName: name || 'Custom', programId: p.programId, blockName: 'Custom', week: 1, deload: false, readiness: 'normal', minutes, items, why: 'A workout you put together. Loads are snapped to bags you own.', reasons: [] };
+}
+
+export function recommendations(d: Data, p: Profile, st: AppState, date: string, current: Exercise, opts: { sameMuscle: boolean; equipment: 'all' | 'bag' | 'body'; easier: boolean; q: string; skip?: string[] }) {
+  const q = opts.q.trim().toLowerCase();
+  const skip = new Set(opts.skip ?? [current.id]);
+  return d.exercises.filter(e => {
+    if (skip.has(e.id)) return false;
+    if (!isEligible(e, p, st, date, 'normal', [])) return false;
+    if (opts.sameMuscle && e.pattern !== current.pattern) return false;
+    if (opts.equipment === 'bag' && !e.usesBag) return false;
+    if (opts.equipment === 'body' && e.usesBag) return false;
+    if (opts.easier && (e.level > current.level || e.ballistic)) return false;
+    if (q && !e.name.toLowerCase().includes(q) && !e.pattern.includes(q)) return false;
+    return true;
+  }).sort((a, b) => Math.abs(a.level - current.level) - Math.abs(b.level - current.level) || a.name.localeCompare(b.name)).slice(0, 40);
+}
+
+export function loadChoices(p: Profile, needsHandles: boolean) {
+  const bags = ownedLoads(p.bags, needsHandles).map(l => ({ key: `${l.bagId}:${l.weight}`, name: l.bagName, weight: l.weight, kind: 'bag' as const, load: l }));
+  const kbs = p.kettlebells.filter(k => k.weight > 0).map(k => ({
+    key: `kb:${k.id}`, name: 'Kettlebell', weight: k.weight, kind: 'kb' as const,
+    load: { bagId: k.id, bagName: 'Kettlebell', weight: k.weight, handles: true } as Load,
+  }));
+  return [...bags, ...kbs].sort((a, b) => a.weight - b.weight);
+}
+
+export function lighterLoad(p: Profile, needsHandles: boolean, weight: number) {
+  const loads = loadChoices(p, needsHandles).map(l => l.load).filter(l => l.weight < weight - 0.01);
+  return loads.length ? loads[loads.length - 1] : undefined;
+}
+
+export function distParts(meters: number, units: Units) {
+  const unitM = units === 'kg' ? 1000 : 1609.344;
+  const unit = units === 'kg' ? 'km' : 'mi';
+  return { value: meters / unitM, unit, unitM };
+}
+
+export function paceText(meters: number, seconds: number, units: Units) {
+  const { unit, unitM } = distParts(meters, units);
+  if (meters < 20 || seconds < 5) return '—';
+  const sec = seconds / (meters / unitM);
+  const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, '0')} /${unit}`;
+}
+
+export function formatDist(meters: number, units: Units) {
+  const { value, unit } = distParts(meters, units);
+  const digits = value >= 10 ? 1 : 2;
+  return `${value.toFixed(digits)} ${unit}`;
+}
+
+export function haversine(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const R = 6371000;
+  const r = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+
+export function csvEscape(c: string) { return `"${c.replace(/"/g, '""')}"`; }
+
+export { clockFor };

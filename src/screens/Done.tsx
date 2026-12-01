@@ -1,0 +1,168 @@
+import { useState } from 'react';
+import { useApp } from '../ctx';
+import { DATA, adapt, type LogEntry } from '../engine';
+import { IconBack, Mark } from '../icons';
+import { hms, kcalFor, resultsFrom, tally, xpFor } from '../plan';
+import { newId, today as todayDate } from '../today';
+
+export function Save() {
+  const { today, setToday, profile, state, setState, go, clock, toast } = useApp();
+  const [name, setName] = useState(today?.session.dayName ?? 'Workout');
+  const [mins, setMins] = useState(() => {
+    if (!today?.startedAt) return Math.max(1, today?.minutes ?? 1);
+    return Math.max(1, Math.round((Date.now() - today.startedAt) / 60000));
+  });
+  const [date, setDate] = useState(today?.session.date ?? todayDate());
+  const [fav, setFav] = useState(false);
+  if (!today) return <div className="empty">This workout is already saved. <button className="linkish" onClick={() => go({ name: 'summary' })}>See the summary</button></div>;
+  const stats = tally(today.session, today.marks);
+  const seconds = mins * 60;
+  const kcal = kcalFor(mins, profile.bodyweight, profile.units, 'strength');
+
+  function save() {
+    const results = resultsFrom(today!.session, today!.marks ?? {}, today!.results);
+    const xp = xpFor(stats.logged, stats.volume, mins);
+    const id = newId();
+    const session = { ...today!.session, dayName: name.trim() || 'Workout', date, minutes: Math.max(1, Math.round(seconds / 60)) };
+    const entry: LogEntry = {
+      id, date, kind: 'session', session, results, title: session.dayName, volume: stats.volume, kcal, xp, seconds, sets: stats.logged,
+      finisherScore: today!.score || (today!.rounds ? `${today!.rounds} rounds` : undefined),
+    };
+    const adapted = adapt(DATA, profile, state, session, results);
+    const workouts = fav
+      ? [...(adapted.workouts ?? []), { id: newId(), name: session.dayName, exerciseIds: session.items.map(i => i.exerciseId), created: date }]
+      : adapted.workouts;
+    setState({ ...adapted, workouts, log: [...adapted.log, entry] });
+    setToday(null);
+    clock.clear();
+    toast({ text: 'Workout saved' });
+    go({ name: 'summary', id });
+  }
+
+  return (
+    <div>
+      <div className="top"><h1>Save workout</h1></div>
+      <div className="field">Name<input value={name} onChange={e => setName(e.target.value)} /></div>
+      <div className="field">Duration (minutes)<input type="number" value={mins} onChange={e => setMins(Math.max(1, +e.target.value || 1))} /></div>
+      <div className="field">Date<input type="date" value={date} onChange={e => setDate(e.target.value)} /></div>
+      <div className="stats">
+        <div className="stat"><span>Energy</span><b>{kcal} kcal</b></div>
+        <div className="stat"><span>Volume</span><b>{stats.volume.toLocaleString('en-US')} {profile.units}</b></div>
+        <div className="stat"><span>Sets</span><b>{stats.logged}</b></div>
+      </div>
+      <div className="card">
+        <div className="between disabled"><span>Sync with Health</span><span>On this phone only</span></div>
+        <hr className="sep" />
+        <label className="between">Save as favourite<input className="checky" type="checkbox" checked={fav} onChange={e => setFav(e.target.checked)} /></label>
+      </div>
+      <button className="primary" data-testid="save-workout" onClick={save}>Save</button>
+    </div>
+  );
+}
+
+export function Summary() {
+  const { state, setState, profile, route, go, toast } = useApp();
+  const id = route.name === 'summary' ? route.id : undefined;
+  const entry = state.log.find(l => l.id === id) ?? [...state.log].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))[0];
+  if (!entry) return <div className="empty">No workouts saved yet.</div>;
+  const title = entry.title || entry.session?.dayName || entry.offplan?.type || 'Workout';
+  const seconds = entry.seconds ?? (entry.offplan?.minutes ?? entry.session?.minutes ?? 0) * 60;
+  const volume = entry.volume ?? 0;
+  const kcal = entry.kcal ?? entry.offplan?.kcal ?? 0;
+  const sets = entry.sets ?? entry.results?.reduce((a, r) => a + (r.repsDone?.length || 0), 0) ?? 0;
+  const xp = entry.xp ?? 0;
+
+  async function addPhoto(file: File) {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 480 / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bmp.width * scale);
+    canvas.height = Math.round(bmp.height * scale);
+    canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const url = canvas.toDataURL('image/jpeg', 0.6);
+    if (url.length > 180000) { toast({ text: 'That photo is too big to keep on this phone.' }); return; }
+    setState(s => ({ ...s, log: s.log.map(l => l.id === entry.id ? { ...l, photo: url } : l) }));
+  }
+
+  return (
+    <div>
+      <div className="top"><Mark /><div><div className="small muted">{profile.name || 'Ballast'}</div><h1 style={{ fontSize: 28 }}>{title}</h1></div></div>
+      <div className="muted kbd">{hms(seconds)}</div>
+      <div className="grid4" style={{ marginTop: 12 }}>
+        <div className="ringcell"><b>{volume.toLocaleString('en-US')}</b><span>Volume {profile.units}</span></div>
+        <div className="ringcell"><b>{kcal}</b><span>kcal</span></div>
+        <div className="ringcell"><b>{sets || entry.offplan?.minutes || 0}</b><span>{entry.kind === 'offplan' ? 'min' : 'Sets'}</span></div>
+        <div className="ringcell"><b>{xp}</b><span>XP</span></div>
+      </div>
+      {entry.distanceM ? <p className="meta">{(entry.distanceM / (profile.units === 'kg' ? 1000 : 1609.344)).toFixed(2)} {profile.units === 'kg' ? 'km' : 'mi'}{entry.offplan?.ruck ? ` · ruck ${entry.offplan.ruck} ${profile.units}` : ''}</p> : null}
+      {entry.photo && <img className="shot" alt="" src={entry.photo} />}
+      <label className="chip" style={{ display: 'inline-block', marginTop: 8 }}>Add photo<input hidden type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) addPhoto(f); }} /></label>
+      <div className="h3">Exercises</div>
+      {(entry.session?.items ?? []).map(i => {
+        const res = entry.results?.find(r => r.exerciseId === i.exerciseId);
+        return <div key={i.exerciseId} className="between" style={{ padding: '8px 0', borderTop: '1px solid #222' }}><b>{i.name}</b><span className="muted">{(res?.repsDone?.length ? res.repsDone : i.reps).join('-')}{i.load ? ` · ${i.load.weight}` : ''}</span></div>;
+      })}
+      {entry.finisherScore && <p className="note">Score {entry.finisherScore}</p>}
+      <div className="dock">
+        <button className="ghost" onClick={() => go({ name: 'share', id: entry.id })}>Share</button>
+        <button className="primary" onClick={() => go({ name: 'train' })}>Done</button>
+      </div>
+    </div>
+  );
+}
+
+export function Share() {
+  const { state, profile, route, back } = useApp();
+  const id = route.name === 'share' ? route.id : undefined;
+  const entry = state.log.find(l => l.id === id) ?? state.log[state.log.length - 1];
+  if (!entry) return <div className="empty">Nothing to share yet.</div>;
+  const title = entry.title || entry.session?.dayName || entry.offplan?.type || 'Workout';
+  const seconds = entry.seconds ?? (entry.session?.minutes ?? entry.offplan?.minutes ?? 0) * 60;
+  const sets = entry.sets ?? entry.results?.reduce((a, r) => a + (r.repsDone?.length || 0), 0) ?? 0;
+
+  async function shareImage() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080; canvas.height = 1920;
+    const g = canvas.getContext('2d')!;
+    g.fillStyle = '#000'; g.fillRect(0, 0, 1080, 1920);
+    g.fillStyle = '#d6ff3c'; g.fillRect(80, 120, 96, 96);
+    g.fillStyle = '#111'; g.font = '700 28px sans-serif'; g.fillText('B', 112, 180);
+    g.fillStyle = '#fff'; g.font = '700 42px sans-serif'; g.fillText('BALLAST', 200, 180);
+    g.font = '800 84px sans-serif'; g.fillText(title.slice(0, 22), 80, 420);
+    g.fillStyle = '#d6ff3c'; g.font = '800 64px sans-serif';
+    g.fillText(hms(seconds), 80, 560);
+    g.fillStyle = '#fff'; g.font = '700 40px sans-serif';
+    const lines = [
+      `Volume  ${(entry.volume ?? 0).toLocaleString('en-US')} ${profile.units}`,
+      `Energy  ${entry.kcal ?? 0} kcal`,
+      `Sets  ${sets}`,
+      `XP  ${entry.xp ?? 0}`,
+    ];
+    lines.forEach((line, i) => g.fillText(line, 80, 720 + i * 80));
+    g.fillStyle = '#8e8e93'; g.font = '500 32px sans-serif';
+    (entry.session?.items ?? []).slice(0, 8).forEach((item, i) => g.fillText(item.name, 80, 1120 + i * 52));
+    const blob: Blob | null = await new Promise(res => canvas.toBlob(res, 'image/png'));
+    if (!blob) return;
+    const file = new File([blob], 'ballast.png', { type: 'image/png' });
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Ballast' }); return; } catch { /* dismissed or unsupported */ }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'ballast-workout.png'; a.click();
+  }
+
+  return (
+    <div>
+      <div className="top"><button className="back" aria-label="Back" onClick={back}><IconBack /></button><h1>Share</h1></div>
+      <div className="sharecard">
+        <div className="row"><Mark /><b>Ballast</b></div>
+        <div className="small muted">{entry.date}</div>
+        <h2>{title}</h2>
+        <div className="big neon">{hms(seconds)}</div>
+        <div>{(entry.volume ?? 0).toLocaleString('en-US')} {profile.units} · {entry.kcal ?? 0} kcal · {sets} set{sets === 1 ? '' : 's'} · {entry.xp ?? 0} XP</div>
+        <div className="note">{(entry.session?.items ?? []).slice(0, 6).map(i => i.name).join(' · ')}</div>
+      </div>
+      <button className="primary" style={{ marginTop: 16 }} onClick={shareImage}>Share image</button>
+    </div>
+  );
+}

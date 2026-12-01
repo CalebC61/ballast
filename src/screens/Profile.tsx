@@ -1,0 +1,247 @@
+import { useState } from 'react';
+import { useApp } from '../ctx';
+import { DATA, type Bag, type LogEntry, type Profile, type Session, type SessionItem } from '../engine';
+import { IconBack, Mark } from '../icons';
+import { migrateProfile, migrateState } from '../migrate';
+import { csvEscape } from '../plan';
+import { blankProfile, download, newId, today as todayDate } from '../today';
+
+const conv = (w: number, to: 'lb' | 'kg') => +(to === 'kg' ? w / 2.20462 : w * 2.20462).toFixed(1);
+const PAIN = (DATA.engine as unknown as { painAreas: string[] }).painAreas;
+
+export function Onboarding({ onSave }: { onSave: (p: Profile) => void }) {
+  const [p, setP] = useState<Profile>({ ...blankProfile(), name: '' });
+  const [bagName, setBagName] = useState('Sandbag');
+  const [bagWeight, setBagWeight] = useState('');
+  const valid = p.bodyweight > 0 && Number(bagWeight) > 0;
+  return (
+    <div className="app"><div className="pad">
+      <Mark size={48} />
+      <h1 style={{ fontSize: 34, margin: '12px 0 4px' }}>Ballast</h1>
+      <p className="note">Sandbag and functional training that adapts to the bags you own. Setup stays on this phone.</p>
+      <div className="field">Name<input value={p.name ?? ''} placeholder="Your name" onChange={e => setP({ ...p, name: e.target.value })} /></div>
+      <div className="field">Units
+        <div className="seg">{(['lb', 'kg'] as const).map(u => <button key={u} className={p.units === u ? 'on' : ''} onClick={() => setP({ ...p, units: u })}>{u}</button>)}</div>
+      </div>
+      <div className="field">Body weight ({p.units})<input inputMode="decimal" type="number" value={p.bodyweight || ''} placeholder="Body weight" onChange={e => setP({ ...p, bodyweight: +e.target.value })} /></div>
+      <div className="field">Sandbag name<input value={bagName} onChange={e => setBagName(e.target.value)} /></div>
+      <div className="field">Sandbag weight ({p.units})<input inputMode="decimal" type="number" value={bagWeight} onChange={e => setBagWeight(e.target.value)} /></div>
+      {!valid && <p className="warn">Add your body weight and at least one bag.</p>}
+      <button className="primary" disabled={!valid} onClick={() => onSave({
+        ...p,
+        bags: [{ id: newId(), name: bagName || 'Sandbag', weight: Number(bagWeight), handles: true, adjustable: false }],
+      })}>Start training</button>
+    </div></div>
+  );
+}
+
+export function Profile() {
+  const { profile, setProfile, route, go, toast } = useApp();
+  const section = route.name === 'profile' ? route.section : undefined;
+  if (section === 'training') return <Training />;
+  if (section === 'gear') return <Gear />;
+  if (section === 'data') return <DataPort />;
+  const initial = (profile.name || 'Y').slice(0, 1).toUpperCase();
+  return (
+    <div>
+      <div className="top"><h1>Profile</h1></div>
+      <div className="card row">
+        <div style={{ width: 56, height: 56, borderRadius: 28, background: '#d6ff3c', color: '#111', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 22 }}>{initial}</div>
+        <div>
+          <b>{profile.name || 'Add your name'}</b>
+          <div className="small muted">{profile.bodyweight} {profile.units} · {DATA.programs.find(p => p.id === profile.programId)?.name}</div>
+        </div>
+      </div>
+      <button className="item" onClick={() => go({ name: 'profile', section: 'training' })}><b>Training settings</b></button>
+      <button className="item" onClick={() => go({ name: 'profile', section: 'gear' })}><div className="mid"><b>Sandbags and kettlebells</b><div className="small muted">{profile.bags.length} bag{profile.bags.length === 1 ? '' : 's'} · {profile.kettlebells.length} kettlebell{profile.kettlebells.length === 1 ? '' : 's'}</div></div></button>
+      <button className="item" onClick={async () => {
+        if (profile.notify) { setProfile(p => ({ ...p, notify: false })); return; }
+        if (!('Notification' in window)) { toast({ text: 'This browser does not offer notifications.' }); return; }
+        const perm = await Notification.requestPermission();
+        setProfile(p => ({ ...p, notify: perm === 'granted' }));
+        if (perm !== 'granted') toast({ text: 'Notifications stay off until the browser allows them.' });
+      }}><b>Rest notifications</b><span className="small muted">{profile.notify ? 'On' : 'Off'}</span></button>
+      <button className="item" onClick={() => go({ name: 'profile', section: 'data' })}><b>Export and import</b></button>
+      <p className="small muted">Stored on this phone only. Nothing is uploaded.</p>
+    </div>
+  );
+}
+
+function Training() {
+  const { profile, setProfile, state, setState, go } = useApp();
+  const set = (patch: Partial<Profile>, logWeight = false) => {
+    if (logWeight && patch.bodyweight && patch.bodyweight !== profile.bodyweight) {
+      setState(s => ({ ...s, weightLog: [...(s.weightLog ?? []), { date: todayDate(), weight: patch.bodyweight! }] }));
+    }
+    setProfile({ ...profile, ...patch });
+  };
+  const switchUnits = (u: 'lb' | 'kg') => {
+    if (u === profile.units) return;
+    set({
+      units: u,
+      bodyweight: conv(profile.bodyweight, u),
+      bags: profile.bags.map(b => ({ ...b, weight: conv(b.weight, u), minFill: b.minFill != null ? conv(b.minFill, u) : undefined, maxFill: b.maxFill != null ? conv(b.maxFill, u) : undefined, step: b.step ? conv(b.step, u) : b.step })),
+      kettlebells: profile.kettlebells.map(k => ({ ...k, weight: conv(k.weight, u) })),
+    });
+  };
+  return (
+    <div>
+      <div className="top"><button className="back" aria-label="Back" onClick={() => go({ name: 'profile' })}><IconBack /></button><h1>Training</h1></div>
+      <div className="field">Name<input value={profile.name ?? ''} onChange={e => set({ name: e.target.value })} /></div>
+      <div className="field">Units<div className="seg">{(['lb', 'kg'] as const).map(u => <button key={u} className={profile.units === u ? 'on' : ''} onClick={() => switchUnits(u)}>{u}</button>)}</div></div>
+      <div className="field">Body weight ({profile.units})<input type="number" value={profile.bodyweight || ''} onChange={e => set({ bodyweight: +e.target.value }, true)} /></div>
+      <div className="field">Experience<div className="seg">{([['New', 1], ['Some', 2], ['Lots', 3]] as const).map(([l, v]) => <button key={v} className={profile.experience === v ? 'on' : ''} onClick={() => set({ experience: v })}>{l}</button>)}</div></div>
+      <div className="field">Program<select value={profile.programId} onChange={e => set({ programId: e.target.value })}>{DATA.programs.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
+      {DATA.programs.find(p => p.id === profile.programId)?.countBackFromEvent && <div className="field">Event date<input type="date" value={profile.eventDate ?? ''} onChange={e => set({ eventDate: e.target.value })} /></div>}
+      <div className="field">Days per week<input type="number" min={2} max={7} value={profile.daysPerWeek} onChange={e => set({ daysPerWeek: +e.target.value })} /></div>
+      <div className="field">Session minutes<input type="number" min={15} max={120} value={profile.sessionMinutes} onChange={e => set({ sessionMinutes: +e.target.value })} /></div>
+      <div className="field">Rest, main lifts (seconds)<input type="number" step={15} value={profile.restCompound ?? 120} onChange={e => set({ restCompound: +e.target.value })} /></div>
+      <div className="field">Rest, accessories (seconds)<input type="number" step={15} value={profile.restAccessory ?? 90} onChange={e => set({ restAccessory: +e.target.value })} /></div>
+      <label className="row"><input className="checky" type="checkbox" checked={profile.unlockAdvanced} onChange={e => set({ unlockAdvanced: e.target.checked })} /> I can already do snatches, throws and overhead work safely</label>
+      <div className="h3">Anything that hurts?</div>
+      <div className="chips">{PAIN.map(a => <button key={a} className={profile.painAreas.includes(a) ? 'on' : ''} onClick={() => set({ painAreas: profile.painAreas.includes(a) ? profile.painAreas.filter(x => x !== a) : [...profile.painAreas, a] })}>{a}</button>)}</div>
+      {!!profile.excluded.length && <div className="chips">{profile.excluded.map(id => <button key={id} onClick={() => set({ excluded: profile.excluded.filter(x => x !== id) })}>{DATA.exercises.find(e => e.id === id)?.name ?? id} ✕</button>)}</div>}
+      <div className="field">Exclude a move
+        <select value="" onChange={e => e.target.value && set({ excluded: [...profile.excluded, e.target.value] })}>
+          <option value="">Pick an exercise…</option>
+          {DATA.exercises.filter(e => !profile.excluded.includes(e.id)).map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+        </select>
+      </div>
+      {state.weightLog?.length ? <p className="small muted">Weight log: {state.weightLog.length} entries</p> : null}
+    </div>
+  );
+}
+
+function Gear() {
+  const { profile, setProfile, go } = useApp();
+  const setBags = (bags: Bag[]) => setProfile(p => ({ ...p, bags }));
+  return (
+    <div>
+      <div className="top"><button className="back" aria-label="Back" onClick={() => go({ name: 'profile' })}><IconBack /></button><h1>Loads you own</h1></div>
+      <p className="note">The load picker only offers these. Programs build around your sandbags. Kettlebells are there when you want them.</p>
+      {profile.bags.map((b, i) => (
+        <div key={b.id} className="card bag">
+          <div className="between"><input value={b.name} onChange={e => setBags(profile.bags.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} /><button className="ghost" onClick={() => setBags(profile.bags.filter((_, j) => j !== i))}>Remove</button></div>
+          {!b.adjustable && <div className="field">Weight ({profile.units})<input type="number" value={b.weight || ''} onChange={e => setBags(profile.bags.map((x, j) => j === i ? { ...x, weight: +e.target.value } : x))} /></div>}
+          <label className="row"><input className="checky" type="checkbox" checked={b.handles} onChange={e => setBags(profile.bags.map((x, j) => j === i ? { ...x, handles: e.target.checked } : x))} /> Handles</label>
+          <label className="row"><input className="checky" type="checkbox" checked={b.adjustable} onChange={e => setBags(profile.bags.map((x, j) => j === i ? { ...x, adjustable: e.target.checked, minFill: x.minFill ?? x.weight, maxFill: x.maxFill ?? x.weight, step: x.step ?? 5 } : x))} /> Adjustable fill</label>
+          {b.adjustable && (
+            <div className="row">
+              <label className="field">Min<input type="number" value={b.minFill ?? ''} onChange={e => setBags(profile.bags.map((x, j) => j === i ? { ...x, minFill: +e.target.value } : x))} /></label>
+              <label className="field">Max<input type="number" value={b.maxFill ?? ''} onChange={e => setBags(profile.bags.map((x, j) => j === i ? { ...x, maxFill: +e.target.value, weight: +e.target.value } : x))} /></label>
+              <label className="field">Step<input type="number" value={b.step ?? ''} onChange={e => setBags(profile.bags.map((x, j) => j === i ? { ...x, step: +e.target.value } : x))} /></label>
+            </div>
+          )}
+        </div>
+      ))}
+      <button className="ghost" onClick={() => setBags([...profile.bags, { id: newId(), name: `Bag ${profile.bags.length + 1}`, weight: 0, handles: true, adjustable: false }])}>Add sandbag</button>
+      <div className="h3">Kettlebells</div>
+      {profile.kettlebells.map((k, i) => (
+        <div key={k.id} className="row">
+          <input type="number" value={k.weight || ''} placeholder={profile.units} onChange={e => setProfile(p => ({ ...p, kettlebells: p.kettlebells.map((x, j) => j === i ? { ...x, weight: +e.target.value } : x) }))} />
+          <button className="ghost" onClick={() => setProfile(p => ({ ...p, kettlebells: p.kettlebells.filter((_, j) => j !== i) }))}>Remove</button>
+        </div>
+      ))}
+      <button className="ghost" onClick={() => setProfile(p => ({ ...p, kettlebells: [...p.kettlebells, { id: newId(), weight: 0 }] }))}>Add kettlebell</button>
+    </div>
+  );
+}
+
+function DataPort() {
+  const { profile, setProfile, state, setState, go, toast } = useApp();
+  function exportCsv() {
+    const rows = [['date', 'kind', 'title', 'exercise', 'load', 'unit', 'target', 'done', 'rating', 'minutes', 'distance_m', 'kcal', 'volume', 'xp', 'note']];
+    for (const l of state.log) {
+      if (l.kind === 'offplan') rows.push([l.date, 'offplan', l.title ?? l.offplan?.type ?? '', l.offplan?.type ?? '', String(l.offplan?.ruck ?? ''), profile.units, '', '', l.offplan?.effort ?? '', String(l.offplan?.minutes ?? ''), String(l.distanceM ?? l.offplan?.distanceM ?? ''), String(l.kcal ?? ''), String(l.volume ?? ''), String(l.xp ?? ''), l.note ?? '']);
+      else for (const i of l.session?.items ?? []) {
+        const r = l.results?.find(x => x.exerciseId === i.exerciseId);
+        rows.push([l.date, 'session', l.title ?? l.session?.dayName ?? '', i.name, String(i.load?.weight ?? ''), profile.units, i.reps.join('-'), (r?.repsDone ?? []).join('-'), r?.rating ?? '', String(l.seconds ? Math.round(l.seconds / 60) : l.session?.minutes ?? ''), '', String(l.kcal ?? ''), String(l.volume ?? ''), String(l.xp ?? ''), l.note ?? '']);
+      }
+    }
+    download(`ballast-log-${todayDate()}.csv`, rows.map(r => r.map(c => csvEscape(String(c))).join(',')).join('\n'));
+  }
+  async function onFile(file: File) {
+    const text = await file.text();
+    try {
+      if (file.name.toLowerCase().endsWith('.csv') || text.trimStart().startsWith('date,')) {
+        const added = parseCsvLog(text, profile.programId);
+        if (!added.length) { toast({ text: 'No rows found in that file.' }); return; }
+        if (!confirm(`Add ${added.length} imported ${added.length === 1 ? 'entry' : 'entries'} to this phone?`)) return;
+        setState(s => ({ ...s, log: [...s.log, ...added] }));
+        toast({ text: 'Import added to your log' });
+        return;
+      }
+      const j = JSON.parse(text) as { profile?: unknown; state?: unknown };
+      if (!j.profile && !j.state) { toast({ text: 'That file is not a Ballast backup.' }); return; }
+      if (!confirm('Replace this phone’s Ballast data with the backup?')) return;
+      if (j.profile) { const p = migrateProfile(j.profile); if (p) setProfile(p); }
+      if (j.state) setState(migrateState(j.state));
+      toast({ text: 'Backup restored' });
+    } catch {
+      toast({ text: 'Could not read that file.' });
+    }
+  }
+  return (
+    <div>
+      <div className="top"><button className="back" aria-label="Back" onClick={() => go({ name: 'profile' })}><IconBack /></button><h1>Your data</h1></div>
+      <p className="note">JSON is a full backup of your profile and history. CSV is a spreadsheet of the log. Importing CSV adds rows. Importing JSON replaces what is on this phone.</p>
+      <button className="primary" onClick={() => download('ballast-backup.json', JSON.stringify({ profile, state }), 'application/json')}>Export JSON</button>
+      <button className="ghost" style={{ width: '100%', marginTop: 8 }} onClick={exportCsv}>Export CSV</button>
+      <label className="ghost" style={{ display: 'block', textAlign: 'center', marginTop: 8 }}>Import JSON or CSV
+        <input hidden type="file" accept=".json,.csv,application/json,text/csv" onChange={e => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ''; }} />
+      </label>
+    </div>
+  );
+}
+
+function parseCsv(text: string) {
+  const rows: string[][] = [];
+  let row: string[] = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') q = false;
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (c !== '\r') cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+
+function parseCsvLog(text: string, programId: string): LogEntry[] {
+  const rows = parseCsv(text);
+  if (rows.length < 2) return [];
+  const head = rows[0].map(h => h.trim().toLowerCase());
+  const idx = (n: string) => head.indexOf(n);
+  const groups = new Map<string, { date: string; items: SessionItem[]; results: LogEntry['results']; title: string; minutes: number; note: string }>();
+  const out: LogEntry[] = [];
+  for (const r of rows.slice(1)) {
+    const get = (n: string) => r[idx(n)] ?? '';
+    const date = get('date') || todayDate();
+    const kind = get('kind') || 'session';
+    if (kind === 'offplan') {
+      out.push({ id: newId(), date, kind: 'offplan', title: get('title') || get('exercise') || 'Cardio', note: get('note'), kcal: num(get('kcal')), volume: num(get('volume')), xp: num(get('xp')), distanceM: num(get('distance_m')), offplan: { type: get('exercise') || get('title') || 'Cardio', minutes: num(get('minutes')) || 0, effort: (get('rating') === 'low' || get('rating') === 'hard' ? get('rating') : 'moderate') as 'low' | 'moderate' | 'hard', distanceM: num(get('distance_m')), ruck: num(get('load')) } });
+      continue;
+    }
+    const key = `${date}|${get('title')}`;
+    const g = groups.get(key) ?? { date, items: [], results: [], title: get('title') || 'Imported', minutes: num(get('minutes')), note: get('note') };
+    const exerciseId = get('exercise').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || newId();
+    const reps = get('done').split(/[^0-9.]+/).filter(Boolean).map(Number);
+    const target = get('target').split(/[^0-9.]+/).filter(Boolean).map(Number);
+    g.items.push({ slot: 'extra', exerciseId, name: get('exercise') || 'Exercise', ladder: exerciseId, sets: Math.max(1, reps.length || target.length || 1), reps: target.length ? target : reps, dose: 'reps', load: num(get('load')) ? { bagId: 'import', bagName: 'Imported', weight: num(get('load')), handles: true } : undefined, reasons: [] });
+    const rating = get('rating');
+    g.results!.push({ exerciseId, ladder: exerciseId, repsDone: reps, rating: rating === 'easy' || rating === 'right' || rating === 'hard' ? rating : undefined });
+    groups.set(key, g);
+  }
+  for (const g of groups.values()) {
+    const session: Session = { kind: 'full', blocks: [], date: g.date, dayName: g.title, programId, blockName: 'Imported', week: 1, deload: false, readiness: 'normal', minutes: g.minutes || 30, items: g.items, why: 'Imported from a spreadsheet.', reasons: [] };
+    out.push({ id: newId(), date: g.date, kind: 'session', title: g.title, session, results: g.results, note: g.note, seconds: (g.minutes || 0) * 60 });
+  }
+  return out;
+}
+
+function num(v: string) { const n = Number(v); return Number.isFinite(n) ? n : 0; }

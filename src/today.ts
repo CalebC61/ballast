@@ -1,0 +1,39 @@
+import type { AppState, ItemResult, Profile, Readiness, Session, SessionKind } from './engine';
+import type { SetMark } from './plan';
+
+export interface Today {
+  session: Session;
+  results: Record<string, ItemResult>;
+  extraExclude: string[];
+  readiness: Readiness;
+  minutes: number;
+  kind?: SessionKind;
+  startedAt?: number;
+  checked?: Record<string, boolean>;
+  score?: string;
+  marks?: Record<string, SetMark>;
+  openKey?: string;
+  restUntil?: number;
+  restFor?: string;
+  notes?: Record<string, string>;
+  drops?: Record<string, true>;
+  rounds?: number;
+}
+
+export const today = () => {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
+export const newId = () => Math.random().toString(36).slice(2, 10);
+export const blankProfile = (): Profile => ({
+  units: 'lb', bodyweight: 0, bags: [], kettlebells: [], experience: 2, programId: 'hybrid', eventDate: '', startDate: today(),
+  daysPerWeek: 4, sessionMinutes: 45, restCompound: 120, restAccessory: 90, excluded: [], painAreas: [], unlockAdvanced: false, favorites: [], name: '', notify: false,
+});
+export const emptyState = (): AppState => ({ patterns: {}, paused: {}, weekSetAdj: 0, log: [], workouts: [], weightLog: [] });
+
+export function download(name: string, text: string, type = 'text/csv') {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+}

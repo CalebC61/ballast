@@ -1,0 +1,160 @@
+import { useState } from 'react';
+import { useApp } from '../ctx';
+import { DATA, exById, type Session } from '../engine';
+import { BodyFig, Glyph, IconBack, IconDots, IconUp } from '../icons';
+import {
+  addExercise, applyStyle, countWork, freshIds, heavySingle, moveRow, muscleZone, removeAt, repLabel,
+  sessionMuscles, setRepTarget, setSets, supersetWithNeighbor, type RepStyle,
+} from '../plan';
+import { Sheet } from '../ui';
+
+function firstMain(session: Session) {
+  const bi = session.blocks.findIndex(b => b.kind === 'main' && b.exercises.length);
+  return bi < 0 ? null : { bi, ei: 0 };
+}
+
+export function Overview() {
+  const { profile, state, today, setToday, go, back, route, toast } = useApp();
+  const session = today?.session;
+  const [menu, setMenu] = useState<{ bi: number; ei: number } | null>(() => (route.name === 'overview' && route.menu && session ? firstMain(session) : null));
+  const [panel, setPanel] = useState<'root' | 'reps' | 'advanced' | 'add'>('root');
+  const [drag, setDrag] = useState<number | null>(null);
+  const [q, setQ] = useState('');
+  if (!session) return <div className="empty">No workout yet. <button className="linkish" onClick={() => go({ name: 'train' })}>Back to Train</button></div>;
+
+  const rows: { bi: number; ei: number }[] = [];
+  session.blocks.forEach((b, bi) => { if (b.kind !== 'cooldown') b.exercises.forEach((_, ei) => rows.push({ bi, ei })); });
+  const muscles = sessionMuscles(session).slice(0, 4);
+  const work = countWork(session);
+  const fresh = freshIds(state, session);
+  const picked = menu ? session.blocks[menu.bi]?.exercises[menu.ei] : undefined;
+
+  const edit = (next: Session) => setToday(t => t ? { ...t, session: next } : t);
+
+  return (
+    <div>
+      <div className="top">
+        <button className="back" aria-label="Back" onClick={back}><IconBack /></button>
+        <h1>{session.dayName}</h1>
+      </div>
+      {fresh.size > 0 && <div className="pill new" style={{ margin: '8px 0' }}>{fresh.size} new {fresh.size === 1 ? 'exercise' : 'exercises'}</div>}
+      <p className="note">{session.why}</p>
+      <div className="h3">Target muscles</div>
+      <div className="muscles">
+        {muscles.map(m => (
+          <div key={m.name} className="mchip">
+            <BodyFig zone={muscleZone(m.name)} />
+            <b>{m.pct}%</b>
+            <span>{m.name}</span>
+          </div>
+        ))}
+      </div>
+      <div className="between" style={{ marginTop: 12 }}>
+        <b>{work.exercises} exercises</b>
+        <button className="chip" onClick={() => setPanel('add')}>Add</button>
+      </div>
+      <div className="exlist" style={{ marginTop: 8 }}>
+        {rows.map((r, idx) => {
+          const ex = session.blocks[r.bi].exercises[r.ei];
+          const block = session.blocks[r.bi];
+          const pat = exById(DATA, ex.exerciseId)?.pattern;
+          const item = session.items.find(i => i.exerciseId === ex.exerciseId);
+          const rising = !!item?.reasons.includes('REP_LADDER') || ex.reps.some((n, i) => i > 0 && n > ex.reps[0]);
+          return (
+            <div key={`${block.id}-${ex.exerciseId}-${idx}`} className="exrow" data-idx={idx} style={drag === idx ? { outline: '1px solid #d6ff3c' } : undefined}>
+              <button className="grip" aria-label={`Reorder ${ex.name}`}
+                onPointerDown={e => {
+                  let from = idx;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  const moveEv = (ev: PointerEvent) => {
+                    const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-idx]');
+                    const to = hit ? Number((hit as HTMLElement).dataset.idx) : from;
+                    if (!Number.isNaN(to) && to !== from && Math.abs(ev.clientY - e.clientY) > 8) {
+                      setToday(t => t ? { ...t, session: moveRow(t.session, from, to) } : t);
+                      from = to;
+                      setDrag(to);
+                    }
+                  };
+                  const up = () => { setDrag(null); window.removeEventListener('pointermove', moveEv); window.removeEventListener('pointerup', up); };
+                  window.addEventListener('pointermove', moveEv);
+                  window.addEventListener('pointerup', up);
+                }}>⋮⋮</button>
+              <Glyph pattern={pat} size={48} />
+              <div className="mid">
+                <b>{ex.name}</b>
+                <div className="small muted">{repLabel(ex)}{ex.load ? ` · ${ex.load.weight} ${profile.units}` : ''} {rising && <IconUp />}</div>
+              </div>
+              {block.exercises.length > 1 && block.kind !== 'warmup' && <span className="pill ss">Superset</span>}
+              {block.kind === 'warmup' && <span className="pill">Warm-up</span>}
+              {block.kind === 'finisher' && <span className="pill">{block.formatName}</span>}
+              <button className="iconbtn" aria-label={`Options for ${ex.name}`} onClick={() => { setMenu(r); setPanel('root'); }}><IconDots /></button>
+            </div>
+          );
+        })}
+      </div>
+      <div className="dock">
+        <button className="primary" data-testid="start-workout" onClick={() => { setToday(t => t ? { ...t, startedAt: t.startedAt ?? Date.now() } : t); go({ name: 'active' }); }}>Start workout</button>
+      </div>
+      {menu && picked && panel !== 'add' && (
+        <Sheet title={picked.name} onClose={() => { setMenu(null); setPanel('root'); }}>
+          {panel === 'root' && (
+            <>
+              <button className="item" onClick={() => { setToday(t => t ? { ...t, openKey: `${session.blocks[menu.bi].id}:${menu.ei}` } : t); go({ name: 'replace' }); }}>Replace exercise</button>
+              <button className="item" onClick={() => { edit(supersetWithNeighbor(session, menu.bi, menu.ei)); setMenu(null); toast({ text: 'Added to a superset' }); }}>Add to superset</button>
+              <button className="item" onClick={() => {
+                const key = `${session.blocks[menu.bi].id}:${menu.ei}:${picked.sets}`;
+                const half = Math.round((picked.load?.weight ?? 0) / 2);
+                setToday(t => t ? {
+                  ...t,
+                  session: setSets(session, menu.bi, menu.ei, picked.sets + 1),
+                  marks: { ...t.marks, [key]: { reps: picked.reps.at(-1) ?? 8, weight: half, logged: false } },
+                  drops: { ...t.drops, [key]: true },
+                } : t);
+                setMenu(null);
+              }}>Add dropset</button>
+              <button className="item" onClick={() => setPanel('reps')}>Rep progression</button>
+              <button className="item" onClick={() => setPanel('advanced')}>Advanced</button>
+              <button className="item danger" onClick={() => {
+                const name = picked.name;
+                const prev = session;
+                edit(removeAt(session, menu.bi, menu.ei));
+                setMenu(null);
+                toast({ text: `Removed ${name}`, undo: () => setToday(t => t ? { ...t, session: prev } : t) });
+              }}>Remove exercise</button>
+            </>
+          )}
+          {panel === 'reps' && (['straight', 'pyramid', 'reverse'] as RepStyle[]).map(style => (
+            <button key={style} className="item" onClick={() => { edit(applyStyle(session, menu.bi, menu.ei, style)); setPanel('root'); }}>
+              <b>{style === 'reverse' ? 'Reverse pyramid' : style[0].toUpperCase() + style.slice(1)}</b>
+            </button>
+          ))}
+          {panel === 'advanced' && (
+            <div>
+              <div className="field">Number of sets
+                <div className="between">
+                  <button className="ghost" onClick={() => edit(setSets(session, menu.bi, menu.ei, picked.sets - 1))}>-</button>
+                  <b className="kbd">{picked.sets}</b>
+                  <button className="ghost" onClick={() => edit(setSets(session, menu.bi, menu.ei, picked.sets + 1))}>+</button>
+                </div>
+              </div>
+              <div className="field">Reps
+                <input type="number" value={picked.reps[0] ?? 8} onChange={e => edit(setRepTarget(session, menu.bi, menu.ei, +e.target.value))} />
+              </div>
+              <p className="note">Estimated heavy single: <b>{heavySingle(picked.load?.weight ?? 0, picked.reps[0] ?? 8) || '—'} {profile.units}</b>. A rough estimate from reps and load. A sandbag is not a barbell max.</p>
+            </div>
+          )}
+        </Sheet>
+      )}
+      {panel === 'add' && (
+        <Sheet title="Add exercise" onClose={() => setPanel('root')}>
+          <input className="search" placeholder="Search moves" value={q} onChange={e => setQ(e.target.value)} />
+          {DATA.exercises.filter(e => !q.trim() || e.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 40).map(e => (
+            <button key={e.id} className="item" onClick={() => { edit(addExercise(DATA, profile, state, session, e)); setPanel('root'); }}>
+              <Glyph pattern={e.pattern} size={40} /><div><b>{e.name}</b><div className="small muted">{e.pattern}</div></div>
+            </button>
+          ))}
+        </Sheet>
+      )}
+    </div>
+  );
+}
