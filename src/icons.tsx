@@ -1,3 +1,6 @@
+import photos from './data/photos.json';
+import phosphor from './data/phosphor.json';
+
 export function Mark({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
@@ -45,27 +48,31 @@ export const IconCheck = () => (
 export const IconUp = () => <Ico size={14} d="M6 14l6-6 6 6" />;
 export const IconShare = () => <Ico size={18} d="M12 16V4M8 8l4-4 4 4M6 14v5h12v-5" />;
 
-export function Glyph({ pattern = 'squat', size = 48 }: { pattern?: string; size?: number }) {
-  const pose = pattern === 'locomotion' ? 'run' : pattern === 'hinge' ? 'hinge' : pattern === 'pull' ? 'pull' : pattern === 'carry' ? 'carry' : pattern === 'core' ? 'core' : (pattern === 'hpress' || pattern === 'vpress' || pattern === 'shoulder') ? 'press' : 'squat';
-  const bag = pose === 'press' ? 'M30 14h12v9a4 4 0 0 1-4 4H34a4 4 0 0 1-4-4v-9z' : pose === 'carry' ? 'M38 28h12v10a4 4 0 0 1-4 4H42a4 4 0 0 1-4-4V28z' : pose === 'hinge' ? 'M34 30h14v8a3 3 0 0 1-3 3H37a3 3 0 0 1-3-3v-8z' : 'M26 24h14v10a4 4 0 0 1-4 4H30a4 4 0 0 1-4-4V24z';
-  const body = pose === 'run'
-    ? 'M24 18l8 6-2 8M22 32l10 4M18 40l8-6'
-    : pose === 'hinge'
-      ? 'M28 20l12 10M24 42l8-12 10 2'
-      : pose === 'pull'
-        ? 'M30 16v12M22 22h10M18 28l8 10'
-        : pose === 'press'
-          ? 'M28 22v14M20 18h16M22 36h10'
-          : pose === 'core'
-            ? 'M16 34h24M28 22v8'
-            : 'M28 20v10M22 38l6-8 6 8M20 24h8';
+const PHOTO = photos as Record<string, string>;
+const PATHS = phosphor as Record<string, string>;
+
+function iconKey(pattern?: string) {
+  if (pattern === 'locomotion') return 'person-simple-run';
+  if (pattern === 'lunge') return 'person-simple-walk';
+  if (pattern === 'carry') return 'backpack';
+  if (pattern === 'core') return 'person';
+  if (pattern === 'power') return 'lightning';
+  if (pattern === 'complex') return 'arrows-clockwise';
+  if (pattern === 'conditioning') return 'heartbeat';
+  return 'barbell';
+}
+
+export function Glyph({ pattern = 'squat', size = 48, exerciseId }: { pattern?: string; size?: number; exerciseId?: string }) {
+  const photo = exerciseId ? PHOTO[exerciseId] : undefined;
+  if (photo) {
+    return <img className="moveart" src={`${import.meta.env.BASE_URL}${photo}`} width={size} height={size} alt="" />;
+  }
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden className="glyph">
-      <rect width="64" height="64" rx="16" fill="#16180f" />
-      <circle cx={pose === 'hinge' ? 30 : 26} cy={pose === 'core' ? 24 : 16} r="4" fill="#00D4FF" />
-      <path d={body} stroke="#f4f4f4" strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      <path d={bag} fill="#00D4FF" />
-    </svg>
+    <span className="pattern-icon" style={{ width: size, height: size }} aria-hidden>
+      <svg width={Math.round(size * 0.62)} height={Math.round(size * 0.62)} viewBox="0 0 256 256" fill="currentColor">
+        <path d={PATHS[iconKey(pattern)]} />
+      </svg>
+    </span>
   );
 }
 

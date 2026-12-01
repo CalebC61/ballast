@@ -72,7 +72,7 @@ export function Build() {
           <div className="small muted">{matches.length} moves · {ids.length} selected</div>
           {matches.map(e => (
             <button key={e.id} className="item" onClick={() => toggleEx(e.id)}>
-              <Glyph pattern={e.pattern} size={40} />
+              <Glyph exerciseId={e.id} pattern={e.pattern} size={40} />
               <div className="mid"><b>{e.name}</b><div className="small muted">{musclesFor(e).join(', ')}</div></div>
               <span className={ids.includes(e.id) ? 'pill' : 'muted'}>{ids.includes(e.id) ? 'Added' : 'Add'}</span>
             </button>
@@ -87,7 +87,7 @@ export function Build() {
           <p className="note">Sets, reps, load and rest come from your level, history and the bags you own. Change them after you start if you want.</p>
           {session.blocks.filter(b => b.kind === 'main').flatMap(b => b.exercises).map(ex => (
             <div key={ex.exerciseId} className="exrow">
-              <Glyph pattern={exById(DATA, ex.exerciseId)?.pattern} size={44} />
+              <Glyph exerciseId={ex.exerciseId} pattern={exById(DATA, ex.exerciseId)?.pattern} size={44} />
               <div className="mid">
                 <b>{ex.name}</b>
                 <div className="small muted">{repLabel(ex)}{ex.load ? ` · ${ex.load.weight} ${profile.units}` : ''} · rest {Math.round((session.blocks.find(b => b.exercises.some(e => e.exerciseId === ex.exerciseId))?.restSec ?? 90) / 60)} min</div>

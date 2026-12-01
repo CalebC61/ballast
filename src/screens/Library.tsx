@@ -78,7 +78,7 @@ function ExRow({ id, onOpen, badge }: { id: string; onOpen: () => void; badge?: 
   return (
     <div className="librow">
       <button className="item" onClick={onOpen}>
-        <Glyph pattern={e.pattern} size={44} />
+        <Glyph exerciseId={id} pattern={e.pattern} size={44} />
         <div className="mid"><b>{e.name}</b><div className="small muted">{e.pattern}{badge ? ` · ${badge}` : ''}</div></div>
         {last?.weight ? <span className="score">{last.weight} {profile.units}</span> : <span className="muted">L{e.level}</span>}
       </button>
@@ -103,7 +103,7 @@ export function ExerciseDetail() {
         <span className="grow" />
         <button className="iconbtn" aria-label="Favorite" onClick={() => setProfile(p => ({ ...p, favorites: fav ? (p.favorites ?? []).filter(x => x !== e.id) : [...(p.favorites ?? []), e.id] }))}><IconHeart on={fav} /></button>
       </div>
-      <div className="hero-media" style={{ borderRadius: 18, height: 160 }}><Glyph pattern={e.pattern} size={110} /></div>
+      <div className="hero-media" style={{ borderRadius: 18, height: 220 }}><Glyph exerciseId={e.id} pattern={e.pattern} size={200} /></div>
       <div className="pills">
         <button onClick={() => setPanel('form')}>Form</button>
         <button onClick={() => setPanel('history')}>History</button>
