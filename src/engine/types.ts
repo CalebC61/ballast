@@ -15,6 +15,8 @@ export interface Profile {
   name?: string; notify?: boolean; favorites?: string[]; trainingDays?: number[]; preferredTypes?: string[];
   goal?: Goal; variety?: 'strict' | 'mix'; ruckConservative?: boolean; paceRun?: number;
   dumbbells?: Kettlebell[];
+  /** Plates or a vest used for rucking, separate from the sandbags. */
+  ruckPlates?: Kettlebell[];
   pullupBar?: boolean;
   bands?: boolean;
   plyoBox?: boolean;

@@ -83,13 +83,13 @@ export function buildBlocks(d: Data, p: Profile, st: AppState, o: BuildOpts, s: 
     if (taken.has(i)) return;
     if (it.slot === 'power' || it.anchor) {
       taken.add(i); const L = label();
-      out.push(block(`main${n}`, 'main', `${L} · ${it.anchor ? 'Main lift' : 'Power'}`, 'strength', { mode: 'rest', minutes: rc / 60 }, [fromItem(d, it, i, `${L}1`)], it.sets, rc)); n++;
+      out.push(block(`main${n}`, 'main', `${L} · ${it.anchor ? 'Main lift' : 'Power'}`, 'strength', { mode: 'rest', minutes: rc / 60 }, [fromItem(d, it, i)], it.sets, rc)); n++;
       return;
     }
     const group = items.map((x, j) => ({ x, j })).filter(({ x, j }) => !taken.has(j) && !(x.slot === 'power' || x.anchor) && (it.slot === 'pair' ? (x.slot === 'pair' || x.slot === 'pair2') : !(x.slot === 'pair' || x.slot === 'pair2')));
     group.forEach(g => taken.add(g.j)); const L = label();
     const rounds = Math.max(...group.map(g => g.x.sets));
-    const exs = group.map((g, k) => fromItem(d, g.x, g.j, `${L}${k + 1}`));
+    const exs = group.map((g, k) => fromItem(d, g.x, g.j, group.length > 1 ? `A${k + 1}` : undefined));
     if (exs.length === 1) out.push(block(`main${n}`, 'main', `${L} · Accessory`, 'strength', { mode: 'rest', minutes: ra / 60 }, exs, rounds, ra));
     else out.push(block(`main${n}`, 'main', `${L} · ${it.slot === 'pair' ? 'Superset' : 'Accessory circuit'}`, 'superset', { mode: 'rest', minutes: ra / 60 }, exs, rounds, ra));
     n++;
@@ -97,8 +97,8 @@ export function buildBlocks(d: Data, p: Profile, st: AppState, o: BuildOpts, s: 
   if (s.finisher) {
     const f = s.finisher; const clock = clockFor(f.formatId, f.minutes);
     const rounds = ['racesim', 'ruckhybrid'].includes(f.formatId) ? 1 : clock.mode === 'fortime' ? 3 : undefined;
-    out.push(block('finisher', 'finisher', s.kind === 'wod' ? 'WOD' : 'Finisher', f.formatId, clock, f.items.map(x => {
-      const e = exById(d, x.exerciseId); return { exerciseId: x.exerciseId, name: x.name, sets: 1, reps: [1], dose: e?.dose ?? 'reps', amount: x.amount, load: x.load, cue: e?.cue ?? '' };
+    out.push(block('finisher', 'finisher', s.kind === 'wod' ? 'WOD' : 'Finisher', f.formatId, clock, f.items.map((x, k) => {
+      const e = exById(d, x.exerciseId); return { exerciseId: x.exerciseId, name: x.name, sets: 1, reps: [1], dose: e?.dose ?? 'reps', amount: x.amount, load: x.load, cue: e?.cue ?? '', tag: f.items.length > 1 ? `A${k + 1}` : undefined };
     }), rounds));
   }
   out.push({ id: 'cooldown', kind: 'cooldown', title: 'Cool-down', formatId: 'flow', formatName: 'Cool-down', summary: '3 min easy', howTo: ['Walk easy and breathe through your nose until your heart rate settles.', 'Rate each exercise Easy / Right / Hard, then tap Finish & save.'], clock: { mode: 'countup', minutes: 3 }, exercises: [] });

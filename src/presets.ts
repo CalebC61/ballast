@@ -47,6 +47,7 @@ function pairTail(session: Session) {
   prev.exercises.push(...tail.exercises);
   prev.formatId = 'superset';
   prev.formatName = 'Superset';
+  prev.exercises.forEach((ex, i) => { ex.tag = `A${i + 1}`; });
   session.blocks = session.blocks.filter(b => b !== tail);
 }
 

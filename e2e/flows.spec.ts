@@ -201,7 +201,12 @@ test('presets generate, shuffle, and can be edited', async ({ page }) => {
   await page.getByTestId('preset-conditioning').click();
   const kind = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').session.kind);
   expect(kind).toBe('wod');
+  await expect(page.getByRole('button', { name: /Warm-up/ })).toBeVisible();
   await expect(page.getByTestId('start-workout')).toBeVisible();
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').session.blocks.flatMap((b: { exercises: { exerciseId: string }[] }) => b.exercises.map(e => e.exerciseId)).join('|'));
+  await page.getByRole('button', { name: /Options for/ }).first().click();
+  await page.getByRole('button', { name: 'Remove exercise' }).click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').session.blocks.flatMap((b: { exercises: { exerciseId: string }[] }) => b.exercises.map(e => e.exerciseId)).join('|'))).not.toBe(before);
 });
 
 test('a custom leg day moves a later leg day and leaves a finished day alone', async ({ page }) => {

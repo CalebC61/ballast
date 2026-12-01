@@ -20,6 +20,8 @@ export function ruckPrescription(p: Profile): { load: number; pack: boolean } {
   const toLb = (w: number) => p.units === 'kg' ? w * 2.20462 : w;
   const bag = p.bags.filter(b => b.weight > 0 && toLb(b.weight) <= cap + 0.1).sort((a, b) => toLb(b.weight) - toLb(a.weight))[0];
   if (bag) return { load: bag.weight, pack: false };
+  const plate = (p.ruckPlates ?? []).filter(k => k.weight > 0 && toLb(k.weight) <= cap + 0.1).sort((a, b) => toLb(b.weight) - toLb(a.weight))[0];
+  if (plate) return { load: plate.weight, pack: true };
   const suggested = defaultRuckLoad(bw, p.experience, p.units);
   return { load: Math.round(p.units === 'kg' ? suggested / 2.20462 : suggested), pack: true };
 }

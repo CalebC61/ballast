@@ -188,6 +188,8 @@ describe('v2: full sessions, formats, clock', () => {
   it('supersets pair exercises and rest values come from the profile', () => {
     const s2 = buildSession(dd, P({ restAccessory: 75, restCompound: 150 }), E(), { date: '2026-11-02', readiness: 'normal', minutes: 60 });
     const ss = s2.blocks.find(b => b.formatId === 'superset')!; expect(ss.exercises.length).toBeGreaterThanOrEqual(2); expect(ss.restSec).toBe(75);
+    expect(ss.exercises[0].tag).toBe('A1');
+    expect(ss.exercises[1].tag).toBe('A2');
     expect(s2.blocks.find(b => b.title.includes('Main lift'))!.restSec).toBe(150);
   });
   it('clockView: EMOM minutes, AMRAP countdown, Tabata work/rest, rest done', () => {

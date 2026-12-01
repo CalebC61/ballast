@@ -103,6 +103,7 @@ describe('presets', () => {
     const cond = buildPreset(DATA, profile(), state(), { id: 'conditioning', date: '2026-11-04', minutes: 45, seed: 1 });
     expect(cond.blocks.some(b => b.kind === 'finisher' && ['amrap', 'emom', 'fortime'].includes(b.formatId))).toBe(true);
     expect(cond.blocks.some(b => b.kind === 'main' && b.exercises.length > 0)).toBe(false);
+    expect(cond.blocks.find(b => b.kind === 'warmup')?.exercises.length).toBeGreaterThan(0);
     expect(cond.kind).toBe('wod');
     expect(withinDuration(modelMinutes(cond), 45)).toBe(true);
     expect(cond.minutes).toBe(45);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DATA, buildSession, exById, isEligible, type AppState, type Profile } from './index';
 import { coachProblems } from './coach';
-import { ruckCapLb } from './cardio';
+import { ruckCapLb, ruckPrescription } from './cardio';
 import { buildWeek } from '../week';
 
 const state = (): AppState => ({ patterns: {}, paused: {}, weekSetAdj: 0, log: [] });
@@ -73,5 +73,9 @@ describe('programs', () => {
     const count = (s: typeof short) => s.blocks.filter(b => b.kind === 'main' || b.kind === 'finisher').flatMap(b => b.exercises).length;
     expect(count(long)).toBeGreaterThanOrEqual(count(short));
     expect(count(short)).toBeLessThanOrEqual(4);
+    const plated = profile('sandbag', { bags: [], kettlebells: [], kbSandbags: [], ruckPlates: [{ id: 'r', weight: 20 }] });
+    expect(ruckPrescription(plated).load).toBe(20);
+    const heavy = profile('sandbag', { bags: [], kettlebells: [], kbSandbags: [], ruckPlates: [{ id: 'r', weight: 200 }] });
+    expect(ruckPrescription(heavy).load).toBeLessThan(200);
   });
 });

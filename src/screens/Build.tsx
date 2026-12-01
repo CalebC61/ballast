@@ -110,8 +110,8 @@ export function Build() {
       {step === 3 && session && (
         <>
           <div className="field">Name<input value={name} onChange={e => setName(e.target.value)} /></div>
-          <p className="note">Sets, reps, load and rest come from your level, history and the bags you own. Change them after you start if you want.</p>
-          {sessionParts(session).filter(p => p.kind !== 'warmup' && p.kind !== 'cooldown').map(part => (
+          <p className="note">Nothing starts on this screen. Review opens the workout so you can swap a move, change sets, reps, load, or the length, then press Start.</p>
+          {sessionParts(session).filter(p => p.kind !== 'cooldown').map(part => (
             <div key={part.title} className="block" data-testid="part">
               <div className="parthead">{part.title}</div>
               <p className="partline">{part.instruction}</p>
@@ -130,7 +130,7 @@ export function Build() {
           ))}
           <div className="dock">
             <button className="ghost" onClick={saveTemplate}>Save</button>
-            <button className="primary" onClick={start}>Start</button>
+            <button className="primary" data-testid="review-workout" onClick={start}>Review workout</button>
           </div>
         </>
       )}
