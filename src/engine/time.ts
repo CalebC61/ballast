@@ -1,4 +1,5 @@
 import raw from '../data/duration.json';
+import { metconCap } from './coach';
 import type { Session, SessionCode, WorkoutBlock } from './types';
 
 type Budget = { warmup: number; main: number; extra: number; cooldown: number };
@@ -96,7 +97,7 @@ function bumpSets(session: Session, delta: number) {
   const ordered = delta > 0 ? blocks : [...blocks].reverse();
   for (const b of ordered) {
     for (const ex of b.exercises) {
-      const cap = delta > 0 ? 5 : 2;
+      const cap = delta > 0 ? 8 : 2;
       if (delta > 0 && ex.sets >= cap) continue;
       if (delta < 0 && ex.sets <= cap) continue;
       ex.sets += delta;
@@ -113,7 +114,7 @@ function bumpSets(session: Session, delta: number) {
 
 function grow(session: Session) {
   const fin = session.blocks.find(b => b.kind === 'finisher');
-  if (bumpClock(fin, 1, 4, 80)) return true;
+  if (fin && bumpClock(fin, 1, 4, metconCap(fin.formatId))) return true;
   const timed = session.blocks.find(b => b.kind === 'main' && (!b.exercises.length || TIMED.has(b.formatId)));
   if (bumpClock(timed, 1, 8, 85)) return true;
   if (bumpClock(session.blocks.find(b => b.kind === 'warmup'), 1, 4, 10)) return true;
@@ -123,7 +124,8 @@ function grow(session: Session) {
 
 function shrink(session: Session) {
   const fin = session.blocks.find(b => b.kind === 'finisher');
-  if (bumpClock(fin, -1, 4, 80)) return true;
+  if (fin && fin.clock.minutes > metconCap(fin.formatId)) { fin.clock.minutes = metconCap(fin.formatId); return true; }
+  if (fin && bumpClock(fin, -1, 4, metconCap(fin.formatId))) return true;
   const timed = session.blocks.find(b => b.kind === 'main' && (!b.exercises.length || TIMED.has(b.formatId)));
   if (bumpClock(timed, -1, 8, 85)) return true;
   if (bumpClock(session.blocks.find(b => b.kind === 'cooldown'), -1, 2, 7)) return true;
@@ -141,7 +143,7 @@ export function fitSession(session: Session, target: number): Session {
   const fin = s.blocks.find(b => b.kind === 'finisher');
   if (warm) warm.clock.minutes = Math.min(10, Math.max(4, Math.round(budget.warmup)));
   if (cool) cool.clock.minutes = Math.min(7, Math.max(2, Math.round(budget.cooldown)));
-  if (fin) fin.clock.minutes = Math.max(4, Math.round(budget.extra || fin.clock.minutes));
+  if (fin) fin.clock.minutes = Math.min(metconCap(fin.formatId), Math.max(4, Math.round(budget.extra || fin.clock.minutes)));
   const timed = s.blocks.find(b => b.kind === 'main' && (!b.exercises.length || TIMED.has(b.formatId)));
   if (timed) timed.clock.minutes = Math.max(8, Math.round(budget.main));
   const before = modelMinutes(s);

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../ctx';
-import { clockFor, type LogEntry } from '../engine';
+import { ClockFace } from '../ClockFace';
+import { clockFor, fmtClock, type LogEntry } from '../engine';
 import { IconBack } from '../icons';
 import { cardioDose } from '../crosstalk';
 import { ruckPrescription } from '../engine/cardio';
@@ -68,7 +69,7 @@ export function Cardio() {
       ruck: kind === 'ruck' ? (dose?.ruck || owned) : 0,
     }));
     if (dose?.softened) toast({ text: dose.note });
-    if (kind === 'hiit') clock.start(clockFor('tabata', 4), 'Tabata');
+    if (kind === 'hiit') clock.start({ ...clockFor('tabata', 4), ready: 10 }, 'Tabata');
   }
   function pause() {
     setRun(r => r && !r.pauseAt ? { ...r, pauseAt: Date.now() } : r);
@@ -113,8 +114,17 @@ export function Cardio() {
       {run && (
         <>
           {run.aimMin ? <p className="note">Aim for about {run.aimMin} min{run.aimM ? ` · ${formatDist(run.aimM, profile.units)}` : ''}.</p> : null}
+          {clock.view ? (
+            <ClockFace clock={clock} />
+          ) : (
+            <div className="clockface">
+              <div className="phase">ELAPSED</div>
+              <div className="big">{hms(elapsed)}</div>
+              <div className="overall">{formatDist(shown, profile.units)} · {paceText(shown, elapsed || 1, profile.units)}</div>
+            </div>
+          )}
           <div className="stats">
-            <div className="stat"><span>Time</span><b className="neon">{hms(run.kind === 'hiit' && clock.view ? clock.elapsed : elapsed)}</b></div>
+            <div className="stat"><span>Time</span><b className="neon">{clock.view ? fmtClock(elapsed) : hms(elapsed)}</b></div>
             <div className="stat"><span>Distance</span><b>{formatDist(shown, profile.units)}</b></div>
             <div className="stat"><span>Pace</span><b style={{ fontSize: 16 }}>{paceText(shown, elapsed || 1, profile.units)}</b></div>
           </div>
@@ -123,18 +133,11 @@ export function Cardio() {
               {loadChoices(profile, false).map(l => <button key={l.key} className={run.ruck === l.weight ? 'on' : ''} onClick={() => setRun({ ...run, ruck: l.weight })}>{l.weight} {profile.units}</button>)}
             </div>
           )}
-          {clock.view && (
-            <div className="clockstrip">
-              <div><div className="small muted">{clock.label} · {clock.view.sub}</div><b>{clock.view.big}</b></div>
-              <span className="grow" />
-              {clock.running ? <button className="ghost" onClick={clock.pause}>Pause</button> : <button className="ghost" onClick={clock.resume}>Resume</button>}
-            </div>
-          )}
           {run.kind === 'hiit' && !clock.cfg && (
             <div className="chips">
-              <button onClick={() => clock.start(clockFor('tabata', 4), 'Tabata')}>Tabata</button>
-              <button onClick={() => clock.start(clockFor('emom', 10), 'EMOM')}>EMOM</button>
-              <button onClick={() => clock.start({ mode: 'tabata', minutes: 10, work: 30, rest: 30, rounds: 10 }, '30/30')}>30/30</button>
+              <button onClick={() => clock.start({ ...clockFor('tabata', 4), ready: 10 }, 'Tabata')}>Tabata</button>
+              <button onClick={() => clock.start({ ...clockFor('emom', 10), ready: 10 }, 'EMOM')}>EMOM</button>
+              <button onClick={() => clock.start({ mode: 'interval', minutes: 10, work: 30, rest: 30, rounds: 10, ready: 10 }, '30/30')}>30/30</button>
             </div>
           )}
           <button className="linkish" style={{ marginTop: 14 }} onClick={() => setMore(v => !v)}>{more ? 'Less' : 'More'}</button>

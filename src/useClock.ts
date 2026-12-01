@@ -1,28 +1,75 @@
 import { useEffect, useRef, useState } from 'react';
-import { clockView, type ClockCfg } from './engine';
-export interface ClockState { cfg: ClockCfg | null; label: string; startAt: number | null; pausedAt: number | null; pausedAcc: number; rounds: number }
-/** Wall-clock based (survives backgrounding). Vibrates on phase changes; never plays audio. */
+import { chime } from './chime';
+import { clockView, elapsedSeconds, type ClockCfg } from './engine';
+
+const KEY = 'ballast.timer';
+
+export interface ClockState {
+  cfg: ClockCfg | null;
+  label: string;
+  startAt: number | null;
+  pausedAt: number | null;
+  pausedAcc: number;
+  rounds: number;
+  extra: number;
+  splits: number[];
+}
+
+const EMPTY: ClockState = { cfg: null, label: '', startAt: null, pausedAt: null, pausedAcc: 0, rounds: 0, extra: 0, splits: [] };
+
+function readSaved(): ClockState {
+  try {
+    if (typeof localStorage === 'undefined') return EMPTY;
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return EMPTY;
+    const saved = JSON.parse(raw) as ClockState;
+    if (!saved?.cfg?.mode) return EMPTY;
+    return { ...EMPTY, ...saved, splits: saved.splits ?? [], extra: saved.extra ?? 0 };
+  } catch { return EMPTY; }
+}
+
+/** Wall-clock based. The interval only refreshes the screen. Elapsed time comes from timestamps, so a locked phone does not drift. */
 export function useClock(vibrate = true) {
-  const [c, setC] = useState<ClockState>({ cfg: null, label: '', startAt: null, pausedAt: null, pausedAcc: 0, rounds: 0 });
-  const [now, setNow] = useState(Date.now()); const last = useRef(''); const wake = useRef<any>(null);
+  const [c, setC] = useState<ClockState>(readSaved);
+  const [now, setNow] = useState(Date.now());
+  const last = useRef('');
+  const lastCue = useRef('');
+  const wake = useRef<WakeLockSentinel | null>(null);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    try {
+      if (!c.cfg) localStorage.removeItem(KEY);
+      else localStorage.setItem(KEY, JSON.stringify(c));
+    } catch { /* the in-memory clock still runs */ }
+  }, [c]);
   const running = c.startAt !== null && c.pausedAt === null;
-  const elapsed = c.startAt === null ? 0 : ((c.pausedAt ?? now) - c.startAt - c.pausedAcc) / 1000;
+  const elapsed = c.startAt === null ? 0 : elapsedSeconds(c.startAt, now, c.pausedAt, c.pausedAcc);
   const view = c.cfg ? clockView(c.cfg, elapsed, c.rounds) : null;
   useEffect(() => {
     if (!running || !view) return;
-    if (view.phase !== last.current) { if (last.current && vibrate && navigator.vibrate) navigator.vibrate(view.done ? [300, 100, 300] : 200); last.current = view.phase; }
-    if (view.done) setC(x => ({ ...x, pausedAt: Date.now() }));
+    if (view.phase !== last.current) {
+      if (last.current && vibrate && navigator.vibrate) navigator.vibrate(view.done ? [300, 100, 300] : 80);
+      last.current = view.phase;
+    }
+    if (view.cue && view.cue !== lastCue.current) {
+      lastCue.current = view.cue;
+      chime();
+    } else if (!view.cue) lastCue.current = '';
+    if (view.done) setC(x => x.pausedAt ? x : { ...x, pausedAt: Date.now() });
   });
-  const lock = async () => { try { wake.current = await (navigator as any).wakeLock?.request('screen'); } catch { /* optional */ } };
+  const lock = async () => { try { wake.current = await navigator.wakeLock?.request('screen'); } catch { /* optional */ } };
   return {
     ...c, running, elapsed, view,
-    start: (cfg: ClockCfg, label: string) => { last.current = ''; setC({ cfg, label, startAt: Date.now(), pausedAt: null, pausedAcc: 0, rounds: 0 }); lock(); },
-    load: (cfg: ClockCfg, label: string) => { last.current = ''; setC({ cfg, label, startAt: null, pausedAt: null, pausedAcc: 0, rounds: 0 }); },
+    start: (cfg: ClockCfg, label: string) => { last.current = ''; lastCue.current = ''; setC({ ...EMPTY, cfg, label, startAt: Date.now() }); lock(); },
+    load: (cfg: ClockCfg, label: string) => { last.current = ''; lastCue.current = ''; setC({ ...EMPTY, cfg, label }); },
     pause: () => setC(x => x.startAt !== null && x.pausedAt === null ? { ...x, pausedAt: Date.now() } : x),
     resume: () => { setC(x => x.startAt === null ? { ...x, startAt: Date.now() } : x.pausedAt !== null ? { ...x, pausedAcc: x.pausedAcc + Date.now() - x.pausedAt, pausedAt: null } : x); lock(); },
-    addRound: () => setC(x => ({ ...x, rounds: x.rounds + 1 })),
-    clear: () => setC({ cfg: null, label: '', startAt: null, pausedAt: null, pausedAcc: 0, rounds: 0 }),
+    addRound: () => setC(x => {
+      const at = x.startAt === null ? 0 : elapsedSeconds(x.startAt, Date.now(), x.pausedAt, x.pausedAcc);
+      return { ...x, rounds: x.rounds + 1, splits: [...x.splits, at] };
+    }),
+    addExtra: () => setC(x => ({ ...x, extra: x.extra + 1 })),
+    clear: () => setC(EMPTY),
   };
 }
 export type Clock = ReturnType<typeof useClock>;

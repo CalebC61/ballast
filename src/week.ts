@@ -1,5 +1,7 @@
 import { cardioDose } from './crosstalk';
 import { DATA, addDays, buildSession, daysBetween, weekStart, type AppState, type Data, type Profile, type Session, type SessionCode } from './engine';
+import { legStreak, lowerHeavy } from './engine/coach';
+import { sessionMuscles } from './plan';
 import { scheduledDeload } from './engine/deload';
 import { goalOf, hardCap, templateKinds } from './engine/weekplan';
 import { selectFormat } from './engine/select';
@@ -30,6 +32,8 @@ export interface WeekDayPlan {
   type: string;
   minutes: number;
   session?: Session;
+  /** Set when a started workout forced this day to move. */
+  note?: string;
 }
 
 export interface WeekPlan {
@@ -123,6 +127,56 @@ export function regenerateRemaining(prev: WeekPlan, d: Data, p: Profile, state: 
       return prev.days.find(old => old.date === day.date) ?? day;
     }),
   };
+}
+
+function dominant(session: Session | undefined) {
+  if (!session) return '';
+  const top = sessionMuscles(session)[0];
+  return top && top.pct >= 28 ? top.name : '';
+}
+
+function clashes(a: Session | undefined, b: Session | undefined) {
+  if (!a || !b) return false;
+  if (lowerHeavy(a) && lowerHeavy(b)) return true;
+  const da = dominant(a);
+  const db = dominant(b);
+  return !!da && da === db && da !== 'Engine' && da !== 'Core';
+}
+
+function trainingBefore(days: WeekDayPlan[], index: number) {
+  for (let i = index - 1; i >= 0; i--) if (!days[i].rest && days[i].session) return days[i];
+  return undefined;
+}
+
+/** Put the started workout on its day, then move only the later days that would pile the same work. Logged days stay put. */
+export function applyStartedWorkout(week: WeekPlan, session: Session, date: string, logged: Set<string>): WeekPlan {
+  const days = week.days.map(d => ({ ...d }));
+  const i = days.findIndex(d => d.date === date);
+  if (i < 0) return week;
+  days[i] = { ...days[i], rest: false, type: 'custom', minutes: session.minutes, session, note: undefined };
+  const flags = () => days.map(d => !d.rest && lowerHeavy(d.session));
+  for (let j = i + 1; j < days.length; j++) {
+    if (logged.has(days[j].date) || days[j].rest || !days[j].session) continue;
+    const prev = trainingBefore(days, j);
+    const near = !!prev && daysBetween(prev.date, days[j].date) <= 2 && clashes(prev.session, days[j].session);
+    const streak = legStreak(flags().slice(0, j + 1)) >= 3 && lowerHeavy(days[j].session);
+    if (!near && !streak) continue;
+    let swap = -1;
+    for (let k = j + 1; k < days.length; k++) {
+      if (logged.has(days[k].date) || days[k].rest || !days[k].session) continue;
+      if (clashes(days[i].session, days[k].session)) continue;
+      const after = days[k + 1];
+      if (after && !after.rest && after.session && daysBetween(days[k].date, after.date) <= 2 && clashes(days[j].session, after.session)) continue;
+      swap = k;
+      break;
+    }
+    if (swap < 0) continue;
+    const a = days[j];
+    const b = days[swap];
+    days[j] = { ...b, date: a.date, weekday: a.weekday, note: 'Week adjusted' };
+    days[swap] = { ...a, date: b.date, weekday: b.weekday, note: 'Week adjusted' };
+  }
+  return { ...week, days };
 }
 
 export function typeLabel(id: string) {

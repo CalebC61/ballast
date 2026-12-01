@@ -1,4 +1,5 @@
 import type { AppState, ItemResult, Profile, Readiness, Session, SessionKind } from './engine';
+import type { WeekPlan } from './week';
 import { TIMING } from './timing';
 import type { SetMark } from './plan';
 
@@ -37,6 +38,11 @@ export interface Today {
   place?: 'overview' | 'active' | 'logging';
   /** Unscaled session. Readiness and duration edits start from this, and only before Start. */
   plan?: Session;
+  /** plan: the week's own session. preset/custom/built replace that day only when Start is pressed. */
+  origin?: 'plan' | 'preset' | 'custom' | 'built';
+  preset?: { id: 'full' | 'conditioning'; seed: number };
+  /** Week as it was before Start, so Discard can put it back. */
+  weekBefore?: WeekPlan;
 }
 
 export const today = () => {

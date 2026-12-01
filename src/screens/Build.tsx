@@ -3,8 +3,11 @@ import { useApp } from '../ctx';
 import { DATA, exById } from '../engine';
 import { BodyFig, Glyph, IconBack } from '../icons';
 import { MUSCLE_GROUPS, exercisesForGroups, musclesFor, orderExercises } from '../muscles';
-import { repLabel, sessionFromPicks } from '../plan';
-import { blankToday, newId, today as todayDate } from '../today';
+import { blockHead, sessionFromPicks } from '../plan';
+import { PRESETS, buildPreset, type PresetId } from '../presets';
+import { previewStrength } from '../preview';
+import { Rx } from '../Rx';
+import { newId, today as todayDate } from '../today';
 
 export function Build() {
   const { profile, state, setState, setToday, week, setWeek, route, go, toast } = useApp();
@@ -37,11 +40,24 @@ export function Build() {
     toast({ text: 'Saved. It is in your library.' });
     go(forDate ? { name: 'train' } : { name: 'library' });
   }
+  function openBuilt(next: NonNullable<typeof session>, origin: 'preset' | 'custom', preset?: { id: PresetId; seed: number }) {
+    const draft = previewStrength(next);
+    draft.origin = origin;
+    draft.preset = preset;
+    setToday(draft);
+    go({ name: 'overview' });
+  }
+  function generate(id: PresetId) {
+    try {
+      const next = buildPreset(DATA, profile, state, { id, date: forDate || todayDate(), minutes: profile.sessionMinutes || 45, seed: 1 });
+      openBuilt(next, 'preset', { id, seed: 1 });
+    } catch {
+      toast({ text: 'Add a body weight and a bag in Profile first.' });
+    }
+  }
   function start() {
     if (!session) return;
-    putOnDay();
-    setToday(blankToday(session));
-    go({ name: 'overview' });
+    openBuilt(session, 'custom');
   }
 
   return (
@@ -54,9 +70,18 @@ export function Build() {
       </div>
       {step === 1 && (
         <>
-          <p className="note">Pick the areas you want. Ballast fills in the sets, reps and load.</p>
+          <p className="note">A preset builds the whole session. Or pick muscles and choose the moves yourself.</p>
+          <div className="exlist">
+            {PRESETS.map(p => (
+              <button key={p.id} className="alt" data-testid={`preset-${p.id}`} onClick={() => generate(p.id)}>
+                <b>{p.label}</b>
+                <span className="small muted">{p.id === 'full' ? 'Strength across the whole body' : 'A short hard piece'}</span>
+              </button>
+            ))}
+          </div>
+          <div className="h3">Or pick muscles</div>
           <div className="muscles" style={{ flexWrap: 'wrap' }}>
-            {MUSCLE_GROUPS.map(m => (
+            {MUSCLE_GROUPS.filter(m => m.id !== 'full' && m.id !== 'conditioning').map(m => (
               <button key={m.id} className="mchip" onClick={() => toggleGroup(m.id)} style={groups.includes(m.id) ? { outline: '2px solid #00d4ff', borderRadius: 12 } : undefined}>
                 <BodyFig zone={m.zone} />
                 <span>{m.label}</span>
@@ -85,13 +110,16 @@ export function Build() {
         <>
           <div className="field">Name<input value={name} onChange={e => setName(e.target.value)} /></div>
           <p className="note">Sets, reps, load and rest come from your level, history and the bags you own. Change them after you start if you want.</p>
-          {session.blocks.filter(b => b.kind === 'main').flatMap(b => b.exercises).map(ex => (
-            <div key={ex.exerciseId} className="exrow">
-              <Glyph exerciseId={ex.exerciseId} pattern={exById(DATA, ex.exerciseId)?.pattern} size={44} />
-              <div className="mid">
-                <b>{ex.name}</b>
-                <div className="small muted">{repLabel(ex)}{ex.load ? ` · ${ex.load.weight} ${profile.units}` : ''} · rest {Math.round((session.blocks.find(b => b.exercises.some(e => e.exerciseId === ex.exerciseId))?.restSec ?? 90) / 60)} min</div>
-              </div>
+          {session.blocks.filter(b => b.kind === 'main').map(b => (
+            <div key={b.id} className={b.exercises.length > 1 ? 'block ss' : 'block'}>
+              <div className="blockhead">{blockHead(b)}</div>
+              {b.exercises.map(ex => (
+                <div key={ex.exerciseId} className="exrow">
+                  <Glyph exerciseId={ex.exerciseId} pattern={exById(DATA, ex.exerciseId)?.pattern} size={44} />
+                  <div className="mid"><b>{ex.name}</b></div>
+                  <Rx ex={ex} units={profile.units} />
+                </div>
+              ))}
             </div>
           ))}
           <div className="dock">

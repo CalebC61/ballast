@@ -1,5 +1,6 @@
 import type { Session } from './engine';
 import { blankToday, type ActiveRun, type RunKind, type Today } from './today';
+import { applyStartedWorkout, type WeekPlan } from './week';
 
 const CARDIO = new Set(['run', 'jog', 'ruck', 'hiit', 'intervals']);
 
@@ -25,6 +26,18 @@ export function previewStrength(session: Session): Today {
 
 export function startStrength(today: Today, now: number): Today {
   return { ...today, startedAt: today.startedAt ?? now, place: 'active' };
+}
+
+/** Start, and if this session was built or custom, take today's slot and shift only the days that clash. */
+export function commitStartedWorkout(week: WeekPlan | null, today: Today, now: number, logged: Set<string>) {
+  const live = startStrength(today, now);
+  const built = today.origin === 'preset' || today.origin === 'custom' || today.origin === 'built';
+  if (!week || !built) return { week, today: live };
+  const weekBefore = today.weekBefore ?? structuredClone(week);
+  return {
+    week: applyStartedWorkout(week, live.session, live.session.date, logged),
+    today: { ...live, weekBefore },
+  };
 }
 
 export function startRun(kind: RunKind, now: number, plan: { minutes?: number; meters?: number; ruck?: number } = {}): ActiveRun {

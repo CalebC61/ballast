@@ -53,7 +53,7 @@ export function Train() {
     if (busy()) { setRun(null); setToday(null); }
     go({ name: 'cardio', kind });
   }
-  function openSession(session: NonNullable<WeekDayPlan['session']>, plannedDate: string, plan?: NonNullable<WeekDayPlan['session']>) {
+  function openSession(session: NonNullable<WeekDayPlan['session']>, plannedDate: string, plan?: NonNullable<WeekDayPlan['session']>, origin: 'plan' | 'custom' | 'built' = 'plan') {
     const same = !!today?.startedAt && today.session.date === plannedDate && today.session.dayName === session.dayName;
     if (same) { go({ name: 'active' }); return; }
     if (busy() && !confirm('Discard the workout in progress and look at this one? It will not be saved.')) return;
@@ -63,6 +63,7 @@ export function Train() {
     const draft = previewStrength(dated);
     draft.plan = base;
     draft.readiness = dated.readiness;
+    draft.origin = origin;
     setToday(draft);
     go({ name: 'overview' });
   }
@@ -130,6 +131,8 @@ export function Train() {
                 <h2>{d.rest ? 'Rest' : d.session?.dayName ?? typeLabel(d.type)}</h2>
                 <div className="muted">{d.rest ? 'No session planned' : d.session ? muscleLine(d.session) : `${d.minutes} min`}</div>
                 {!d.rest && <div className="meta">{d.session ? `${d.minutes} min · ${work?.exercises} exercises · ${work?.sets} sets` : `${d.minutes} min · ${typeLabel(d.type)}`}</div>}
+                {d.note && <div className="small muted">{d.note}</div>}
+                {d.session?.why && <div className="small muted">{d.session.why}</div>}
                 {!d.rest && d.date === date && <div className="ready"><Ring value={ready.score} size={42} /><b>{ready.label}</b></div>}
               </div>
             </button>
@@ -144,8 +147,7 @@ export function Train() {
           {(state.workouts ?? []).slice(0, 4).map(w => (
             <button key={w.id} className="alt" onClick={() => {
               const session = sessionFromPicks(DATA, profile, state, day.date, w.exerciseIds, w.name);
-              if (week) setWeek({ ...week, days: week.days.map(x => x.date === day.date ? { ...x, rest: false, type: 'custom', minutes: session.minutes, session } : x) });
-              openSession(session, day.date);
+              openSession(session, day.date, undefined, 'custom');
             }}><b>{w.name}</b><span className="small muted">Saved workout</span></button>
           ))}
         </>
@@ -153,8 +155,7 @@ export function Train() {
       {day?.rest && <button className="primary" style={{ marginTop: 12 }} onClick={() => {
         try {
           const session = buildSession(DATA, profile, state, { date: day.date, readiness: 'normal', minutes: settings.sessionMinutes, kind: 'full' });
-          if (week) setWeek({ ...week, days: week.days.map(x => x.date === day.date ? { ...x, rest: false, type: 'strength', minutes: session.minutes, session } : x) });
-          openSession(session, day.date);
+          openSession(session, day.date, undefined, 'built');
         } catch { toast({ text: 'Add a body weight and a bag in Profile first.' }); }
       }}>Train anyway</button>}
       <button className="fab" data-testid="fab-add" aria-label="Add workout" onClick={() => go({ name: 'train', sheet: true })}>+</button>
@@ -182,7 +183,7 @@ export function Train() {
                   const when = day?.date ?? date;
                   const session = buildSession(DATA, profile, state, { date: when, readiness: feel, minutes: mins, kind });
                   const plan = feel === 'normal' ? session : buildSession(DATA, profile, state, { date: when, readiness: 'normal', minutes: mins, kind });
-                  openSession(session, when, plan);
+                  openSession(session, when, plan, 'built');
                 } catch { toast({ text: 'Add a body weight and a bag in Profile first.' }); }
               }}>Build workout</button>
             </div>

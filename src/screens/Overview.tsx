@@ -3,13 +3,16 @@ import { useApp } from '../ctx';
 import { DATA, exById, type Readiness, type Session } from '../engine';
 import { BodyFig, Glyph, IconBack, IconDots, IconUp } from '../icons';
 import {
-  addExercise, applyStyle, countWork, freshIds, heavySingle, moveRow, muscleZone, removeAt, repLabel,
+  addExercise, applyStyle, blockHead, countWork, freshIds, heavySingle, moveRow, muscleZone, removeAt,
   sessionMuscles, setRepTarget, setSets, supersetWithNeighbor, type RepStyle,
 } from '../plan';
+import { Rx } from '../Rx';
 import { scaleSession } from '../readiness';
 import { Sheet } from '../ui';
 import { TIMING, estimateMinutes, reshapeDuration } from '../timing';
-import { startStrength } from '../preview';
+import { commitStartedWorkout } from '../preview';
+import { buildPreset } from '../presets';
+import { loggedDates } from '../week';
 import { Discard } from './Discard';
 
 function firstMain(session: Session) {
@@ -18,7 +21,7 @@ function firstMain(session: Session) {
 }
 
 export function Overview() {
-  const { profile, state, today, setToday, go, back, route, toast } = useApp();
+  const { profile, state, today, setToday, week, setWeek, go, back, route, toast } = useApp();
   const session = today?.session;
   const [menu, setMenu] = useState<{ bi: number; ei: number } | null>(() => (route.name === 'overview' && route.menu && session ? firstMain(session) : null));
   const [panel, setPanel] = useState<'root' | 'reps' | 'advanced' | 'add'>('root');
@@ -55,7 +58,18 @@ export function Overview() {
         <h1>{session.dayName}</h1>
       </div>
       {fresh.size > 0 && <div className="pill new" style={{ margin: '8px 0' }}>{fresh.size} new {fresh.size === 1 ? 'exercise' : 'exercises'}</div>}
+      <div className="h3">Coach's note</div>
       <p className="note">{session.why}</p>
+      {today?.preset && !started && (
+        <button className="chip" data-testid="shuffle-workout" onClick={() => {
+          const preset = today.preset!;
+          const seed = preset.seed + 1;
+          try {
+            const next = buildPreset(DATA, profile, state, { id: preset.id, date: session.date, minutes: profile.sessionMinutes || session.minutes, readiness: today.readiness, seed });
+            setToday({ ...today, preset: { ...preset, seed }, session: next, plan: next, minutes: next.minutes });
+          } catch { toast({ text: 'Add a body weight and a bag in Profile first.' }); }
+        }}>Shuffle</button>
+      )}
       {started ? (
         <p className="small muted">Duration stays as it was when you started.</p>
       ) : (
@@ -94,53 +108,67 @@ export function Overview() {
             <span className="pill">{warmOpen ? 'Hide' : 'Show'}</span>
           </button>
         )}
-        {rows.filter(r => warmOpen || session.blocks[r.bi].kind !== 'warmup').map((r) => {
-          const idx = rows.indexOf(r);
-          const ex = session.blocks[r.bi].exercises[r.ei];
-          const block = session.blocks[r.bi];
-          const pat = exById(DATA, ex.exerciseId)?.pattern;
-          const item = session.items.find(i => i.exerciseId === ex.exerciseId);
-          const rising = !!item?.reasons.includes('REP_LADDER') || ex.reps.some((n, i) => i > 0 && n > ex.reps[0]);
+        {session.blocks.map((block, bi) => {
+          if (block.kind === 'cooldown') return null;
+          if (block.kind === 'warmup' && !warmOpen) return null;
+          const supers = block.exercises.length > 1 && block.kind !== 'warmup';
           return (
-            <div key={`${block.id}-${ex.exerciseId}-${idx}`} className="exrow" data-idx={idx} style={drag === idx ? { outline: '1px solid #00d4ff' } : undefined}>
-              <button className="grip" aria-label={`Reorder ${ex.name}`}
-                onPointerDown={e => {
-                  let from = idx;
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  const moveEv = (ev: PointerEvent) => {
-                    const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-idx]');
-                    const to = hit ? Number((hit as HTMLElement).dataset.idx) : from;
-                    if (!Number.isNaN(to) && to !== from && Math.abs(ev.clientY - e.clientY) > 8) {
-                      setToday(t => t ? { ...t, session: moveRow(t.session, from, to) } : t);
-                      from = to;
-                      setDrag(to);
-                    }
-                  };
-                  const up = () => { setDrag(null); window.removeEventListener('pointermove', moveEv); window.removeEventListener('pointerup', up); };
-                  window.addEventListener('pointermove', moveEv);
-                  window.addEventListener('pointerup', up);
-                }}>⋮⋮</button>
-              <Glyph exerciseId={ex.exerciseId} pattern={pat} size={48} />
-              <div className="mid" onClick={() => { setMenu(r); setPanel('root'); }} role="button">
-                <b>{ex.name}</b>
-                <div className="small muted">{repLabel(ex)}{ex.load ? ` · ${ex.load.weight} ${profile.units}` : ''}{item?.reasons.includes('TEMPO') ? ' · slow' : ''}{item?.reasons.includes('LEGS_EASY') ? ' · easier' : ''} {rising && <IconUp />}</div>
-              </div>
-              {block.exercises.length > 1 && block.kind !== 'warmup' && <span className="pill ss">Superset</span>}
-              {block.kind === 'warmup' && <span className="pill">Warm-up</span>}
-              {block.kind === 'finisher' && <span className="pill">{block.formatName}</span>}
-              <button className="iconbtn" aria-label={`Options for ${ex.name}`} onClick={() => { setMenu(r); setPanel('root'); }}><IconDots /></button>
+            <div key={block.id} className={supers ? 'block ss' : 'block'}>
+              <div className="blockhead">{blockHead(block)}</div>
+              {block.exercises.map((ex, ei) => {
+                const idx = rows.findIndex(r => r.bi === bi && r.ei === ei);
+                const pat = exById(DATA, ex.exerciseId)?.pattern;
+                const item = session.items.find(i => i.exerciseId === ex.exerciseId);
+                const rising = !!item?.reasons.includes('REP_LADDER') || ex.reps.some((n, i) => i > 0 && n > ex.reps[0]);
+                return (
+                  <div key={`${block.id}-${ex.exerciseId}-${idx}`} className="exrow" data-idx={idx} style={drag === idx ? { outline: '1px solid #00d4ff' } : undefined}>
+                    <button className="grip" aria-label={`Reorder ${ex.name}`}
+                      onPointerDown={e => {
+                        let from = idx;
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        const moveEv = (ev: PointerEvent) => {
+                          const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-idx]');
+                          const to = hit ? Number((hit as HTMLElement).dataset.idx) : from;
+                          if (!Number.isNaN(to) && to !== from && Math.abs(ev.clientY - e.clientY) > 8) {
+                            setToday(t => t ? { ...t, session: moveRow(t.session, from, to) } : t);
+                            from = to;
+                            setDrag(to);
+                          }
+                        };
+                        const up = () => { setDrag(null); window.removeEventListener('pointermove', moveEv); window.removeEventListener('pointerup', up); };
+                        window.addEventListener('pointermove', moveEv);
+                        window.addEventListener('pointerup', up);
+                      }}>⋮⋮</button>
+                    <Glyph exerciseId={ex.exerciseId} pattern={pat} size={48} />
+                    <div className="mid" onClick={() => { setMenu({ bi, ei }); setPanel('root'); }} role="button">
+                      <b>{ex.name}</b>
+                      <div className="small muted">{item?.reasons.includes('TEMPO') ? 'Slow tempo' : ''}{item?.reasons.includes('LEGS_EASY') ? ' Easier today' : ''} {rising && <IconUp />}</div>
+                    </div>
+                    <Rx ex={ex} units={profile.units} />
+                    <button className="iconbtn" aria-label={`Options for ${ex.name}`} onClick={() => { setMenu({ bi, ei }); setPanel('root'); }}><IconDots /></button>
+                  </div>
+                );
+              })}
             </div>
           );
         })}
       </div>
       <div className="dock">
         {started && <Discard />}
-        <button className="primary" data-testid="start-workout" onClick={() => { setToday(t => t ? startStrength(t, Date.now()) : t); go({ name: 'active' }); }}>{started ? 'Resume workout' : 'Start workout'}</button>
+        <button className="primary" data-testid="start-workout" onClick={() => {
+          if (!today) return;
+          if (today.startedAt) { go({ name: 'active' }); return; }
+          const committed = commitStartedWorkout(week, today, Date.now(), loggedDates(state));
+          if (committed.week) setWeek(committed.week);
+          setToday(committed.today);
+          go({ name: 'active' });
+        }}>{started ? 'Resume workout' : 'Start workout'}</button>
       </div>
       {menu && picked && panel !== 'add' && (
         <Sheet title={picked.name} onClose={() => { setMenu(null); setPanel('root'); }}>
           {panel === 'root' && (
             <>
+              <p className="small muted">{blockHead(session.blocks[menu.bi])}</p>
               <button className="item" onClick={() => { setToday(t => t ? { ...t, openKey: `${session.blocks[menu.bi].id}:${menu.ei}` } : t); go({ name: 'replace' }); }}>Replace exercise</button>
               <button className="item" onClick={() => { edit(supersetWithNeighbor(session, menu.bi, menu.ei)); setMenu(null); toast({ text: 'Added to a superset' }); }}>Add to superset</button>
               <button className="item" onClick={() => {

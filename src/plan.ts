@@ -2,6 +2,7 @@ import {
   DATA, addDays, clockFor, daysBetween, describeFormat, eli, exById, isEligible, ownedLoads, snapToBag, startEliMax, weekStart,
   type AppState, type BlockExercise, type Data, type Exercise, type ItemResult, type Load, type Profile, type Session, type SessionItem, type Units, type WorkoutBlock,
 } from './engine';
+import { coachNote } from './engine/coach';
 import { orderExercises } from './muscles';
 import { fitToDuration } from './timing';
 
@@ -102,11 +103,33 @@ export function freshIds(state: AppState, session: Session) {
 }
 
 export function repLabel(ex: BlockExercise) {
-  if (ex.dose === 'distance') return typeof ex.amount === 'string' ? ex.amount : `${ex.amount ?? 20} m`;
-  if (ex.dose === 'time') return typeof ex.amount === 'string' ? ex.amount : `${ex.amount ?? 30} s`;
-  const r = ex.reps.length ? ex.reps : [8];
-  const body = r.every(x => x === r[0]) ? String(r[0]) : r.join('/');
-  return `${ex.sets} × ${body}`;
+  const d = doseParts(ex);
+  return ex.dose === 'reps' ? `${ex.sets} × ${d.work.replace(' reps', '')}` : `${d.sets} · ${d.work}`;
+}
+
+/** Big prescription: set count separate from the work (reps, metres, or seconds). */
+export function doseParts(ex: { sets: number; reps: number[]; dose: string; amount?: number | string; load?: { weight: number } }) {
+  const sets = `${ex.sets} set${ex.sets === 1 ? '' : 's'}`;
+  let work: string;
+  if (ex.dose === 'distance') work = typeof ex.amount === 'string' ? ex.amount : `${ex.amount ?? 20} m`;
+  else if (ex.dose === 'time') work = typeof ex.amount === 'string' ? ex.amount : `${ex.amount ?? 30} s`;
+  else {
+    const r = ex.reps.length ? ex.reps : [8];
+    work = `${r.every(x => x === r[0]) ? r[0] : r.join('/')} reps`;
+  }
+  return { sets, work, load: ex.load ? String(ex.load.weight) : '' };
+}
+
+/** Set chips that start a rest belong on straight sets and supersets only. */
+export function showsSetChips(block: { kind: string; formatId: string }) {
+  return block.kind === 'main' && (block.formatId === 'strength' || block.formatId === 'superset');
+}
+
+export function blockHead(block: { kind: string; formatId: string; formatName: string; exercises: unknown[] }) {
+  if (block.kind === 'warmup') return 'Warm-up';
+  if (block.exercises.length > 1 && (block.formatId === 'strength' || block.formatId === 'superset')) return 'Superset';
+  if (block.formatId === 'strength') return 'Straight sets';
+  return block.formatName.replace(' (', ' · ').replace(')', '');
 }
 
 export function hms(sec: number) {
@@ -492,8 +515,10 @@ export function sessionFromPicks(d: Data, p: Profile, st: AppState, date: string
     }], it.anchor ? restC : restA));
   });
   blocks.push({ id: 'cooldown', kind: 'cooldown', title: 'Cool-down', formatId: 'flow', formatName: 'Cool-down', summary: '3 min easy', howTo: ['Walk easy until your breathing settles.', 'Rate what you lifted, then save the workout.'], clock: { mode: 'countup', minutes: 3 }, exercises: [] });
-  const draft = { kind: 'full' as const, blocks, date, dayName: name || 'Custom', programId: p.programId, blockName: 'Custom', week: 1, deload: false, readiness: 'normal' as const, minutes: p.sessionMinutes || 30, items, why: 'Sets, reps and loads come from your history and the bags you own.', reasons: [] as string[] };
-  return fitToDuration(draft, p.sessionMinutes || draft.minutes);
+  const draft = { kind: 'full' as const, blocks, date, dayName: name || 'Custom', programId: p.programId, blockName: 'Custom', week: 1, deload: false, readiness: 'normal' as const, minutes: p.sessionMinutes || 30, items, why: '', reasons: [] as string[] };
+  const fitted = fitToDuration(draft, p.sessionMinutes || draft.minutes);
+  fitted.why = coachNote(fitted, st);
+  return fitted;
 }
 
 export function recommendations(d: Data, p: Profile, st: AppState, date: string, current: Exercise, opts: { sameMuscle: boolean; equipment: 'all' | 'bag' | 'body'; easier: boolean; q: string; skip?: string[] }) {

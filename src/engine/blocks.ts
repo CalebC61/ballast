@@ -15,7 +15,7 @@ function fromItem(d: Data, it: SessionItem, idx: number, tag?: string): BlockExe
 export function describeFormat(formatId: string, c: ClockCfg, nEx: number, rounds?: number, restSec?: number): { name: string; summary: string; howTo: string[] } {
   const rest = restSec ? mmss(restSec) : '';
   switch (formatId) {
-    case 'strength': return { name: 'Straight sets', summary: `${rounds ?? ''} sets · rest ${rest}`.trim(), howTo: ['Do one set at the target reps.', 'Tap the check when done. Rest starts in the timer bar.', 'Start the next set when rest hits 0:00.'] };
+    case 'strength': return { name: 'Straight sets', summary: `${rounds ?? ''} sets · rest ${rest}`.trim(), howTo: ['Do one set at the target reps.', 'Tap the set chip when done. Rest starts immediately.', 'Tap it again to undo. Hold it to change reps or load.'] };
     case 'superset': return { name: 'Superset', summary: `${rounds} rounds · rest ${rest} after each round`, howTo: [`Do one set of each exercise (${Array.from({ length: nEx }, (_, i) => `A${i + 1}`).join(' → ')}) back to back, no rest between them.`, `Then rest ${rest}. That is one round.`, `Repeat for ${rounds} rounds.`] };
     case 'flow': return { name: 'Warm-up flow', summary: `${rounds} easy rounds · about ${c.minutes} min`, howTo: [`Move through the list ${rounds} times at an easy pace with a light bag.`, 'No rest needed. Get warm and loose, not tired.'] };
     case 'intervals': return { name: 'Intervals', summary: `${c.work ?? 30}s hard / ${c.rest ?? 60}s easy`, howTo: ['Work for the hard interval, then ease off for the rest.', 'Keep the hard parts at an effort you could not hold a conversation through.', 'Stop if your form breaks. This is not a max-out.'] };
@@ -51,8 +51,16 @@ export function buildBlocks(d: Data, p: Profile, st: AppState, o: BuildOpts, s: 
   const out: WorkoutBlock[] = [];
   // Warm-up: 3 easy, non-ballistic, level-1 moves from the database with the lightest owned load.
   const wpool = d.exercises.filter(e => e.level <= 1 && !e.ballistic && !used.has(e.id) && isEligible(e, p, st, o.date, 'beat', o.extraExclude ?? []));
+  const mainPats = [...new Set(s.items.map(it => exById(d, it.exerciseId)?.pattern).filter((p): p is string => !!p))];
+  const friendly = mainPats.filter(p => ['squat', 'hinge', 'lunge', 'pull', 'hpress', 'vpress', 'shoulder', 'core'].includes(p));
+  const groups: string[][] = friendly.slice(0, 3).map(p => [p]);
+  for (const g of [['squat', 'lunge'], ['hinge', 'pull'], ['core', 'shoulder']]) {
+    if (groups.length >= 3) break;
+    if (groups.some(x => x.some(p => g.includes(p)))) continue;
+    groups.push(g);
+  }
   const wex: Exercise[] = [];
-  for (const pats of [['squat', 'lunge'], ['hinge', 'pull'], ['core', 'shoulder']]) { const e = wpool.find(x => pats.includes(x.pattern) && !wex.includes(x)); if (e) wex.push(e); }
+  for (const pats of groups) { const e = wpool.find(x => pats.includes(x.pattern) && !wex.includes(x)); if (e) wex.push(e); }
   const wmin = 5;
   out.push(block('warmup', 'warmup', 'Warm-up', 'flow', { mode: 'countup', minutes: wmin }, wex.map(e => {
     const l = e.usesBag ? snapToBag(e, startEliMax(p) * 0.5, p, d.factors)?.load : undefined;

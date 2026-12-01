@@ -4,10 +4,11 @@ import { discardWorkout } from '../preview';
 
 /** Throw away an in-progress strength session or run. Nothing is written to history. */
 export function Discard({ label = 'Discard' }: { label?: string }) {
-  const { state, setToday, setRun, go, clock } = useApp();
+  const { state, today, setToday, setRun, setWeek, go, clock } = useApp();
   const [open, setOpen] = useState(false);
   function confirm() {
     const cleared = discardWorkout(state);
+    if (today?.weekBefore) setWeek(today.weekBefore);
     setToday(cleared.today);
     setRun(cleared.run);
     clock.clear();

@@ -2,11 +2,12 @@ import type { AppState, Data, Exercise, Finisher, Profile, Readiness, Session, S
 import { buildBlocks } from './blocks';
 import { legCutFraction, LEG_PATTERNS } from '../crosstalk';
 import { fitSession } from './time';
+import { coachNote } from './coach';
 import { intensityOf, scaledSets } from '../readiness';
 import { addDays, daysBetween, eli, exById, hashSeed, ownedEquipment, rng, snapToBag } from './core';
 import { getProgram, programPosition, weekStart } from './program';
 
-export interface BuildOpts { date: string; readiness: Readiness; minutes: number; swaps?: Record<string, string>; extraExclude?: string[]; kind?: SessionKind; formatId?: string; code?: SessionCode }
+export interface BuildOpts { date: string; readiness: Readiness; minutes: number; swaps?: Record<string, string>; extraExclude?: string[]; kind?: SessionKind; formatId?: string; code?: SessionCode; seed?: number }
 
 export function isEligible(ex: Exercise, p: Profile, st: AppState, date: string, readiness: Readiness, exclude: string[]): boolean {
   if (p.excluded.includes(ex.id) || exclude.includes(ex.id)) return false;
@@ -36,7 +37,7 @@ function hardSetsThisWeek(st: AppState, d: Data, date: string) {
 export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): Session {
   if (!(p.bodyweight > 0)) throw new Error('Set your bodyweight in Settings first');
   const prog = getProgram(d, p); const pos = programPosition(prog, p, o.date);
-  const r = rng(hashSeed(`${p.startDate}|${o.date}|${JSON.stringify(o.swaps ?? {})}|${(o.extraExclude ?? []).join()}`));
+  const r = rng(hashSeed(`${p.startDate}|${o.date}|${JSON.stringify(o.swaps ?? {})}|${(o.extraExclude ?? []).join()}${o.seed ? `|seed:${o.seed}` : ''}`));
   const ws = weekStart(o.date);
   const doneThisWeek = st.log.filter(l => l.kind === 'session' && l.date >= ws && l.date < o.date).length;
   const tmpl = prog.dayTemplates[doneThisWeek % prog.dayTemplates.length];
@@ -115,12 +116,26 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
   const has = (pat: string) => items.some(i => exById(d, i.exerciseId)?.pattern === pat) || (weekly[pat] ?? 0) > 0;
   if (kind === 'full') for (const must of ['pull', 'carry', 'core']) if (!has(must)) { const it = pickFromPattern(must, must); if (it) { it.reasons.push('WEEKLY_MUST'); items.push(it); } }
 
+  if (kind === 'wod' && o.minutes >= 40) {
+    const primers = o.minutes >= 80 ? ['squat', 'pull', 'hinge', 'core'] : o.minutes >= 55 ? ['squat', 'pull', 'hinge'] : ['squat', 'pull'];
+    for (const pat of primers) {
+      const it = pickFromPattern(pat, 'primer');
+      if (!it) continue;
+      it.sets = Math.min(3, it.sets);
+      it.reps = it.reps.slice(0, it.sets);
+      it.anchor = false;
+      items.push(it);
+    }
+  }
+  separateGrip(d, items);
+
   let finisher: Finisher | undefined;
   if (kind === 'wod') {
-    const wodFormats = ['emom', 'amrap', 'fortime', 'tabata', ...tmpl.finisherFormats.filter(f => !['emom', 'amrap', 'fortime', 'tabata'].includes(f))];
+    const wodFormats = ['emom', 'amrap', 'fortime', 'tabata', ...tmpl.finisherFormats.filter(f => !['emom', 'amrap', 'fortime', 'tabata'].includes(f))].filter(f => o.minutes < 55 || f !== 'tabata');
     const chosen = o.formatId && d.formats.some(f => f.id === o.formatId) ? o.formatId : wodFormats[Math.floor(r() * wodFormats.length)];
     finisher = buildFinisher(d, p, st, o, chosen, used, r, prog.id === 'hybrid', 4);
-    finisher.minutes = o.formatId ? Math.max(8, o.minutes - 8) : Math.max(8, Math.min(finisher.formatId === 'tabata' ? finisher.minutes : 25, o.minutes - 10));
+    const room = Math.max(8, o.minutes - (o.minutes >= 40 ? 18 : 10));
+    finisher.minutes = Math.min(metconMinutes(finisher.formatId), o.formatId ? Math.max(8, o.minutes - 8) : Math.max(8, Math.min(finisher.formatId === 'tabata' ? finisher.minutes : 20, room)));
   } else if (tmpl.slots.includes('finisher')) finisher = buildFinisher(d, p, st, o, tmpl.finisherFormats[Math.floor(r() * tmpl.finisherFormats.length)], used, r, prog.id === 'hybrid');
 
   // fit time: warmup 5 + items + finisher; drop finisher, then pair, never anchor
@@ -143,14 +158,47 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
   if (shortened) reasons.push('SHORTENED');
   if (pos.block.deload) reasons.push('DELOAD');
   if (returning) reasons.push('RETURN');
+  if (items.some(i => i.reasons.includes('LEGS_EASY'))) reasons.push('LEGS_EASY');
   if (o.readiness === 'beat') reasons.push('BEAT_UP');
   if (o.readiness === 'fresh') reasons.push('FRESH');
+  separateGrip(d, items);
   const anchor = items.find(i => i.anchor);
   const why = kind === 'wod' ? `${pos.block.name} block, week ${pos.week}: conditioning WOD. Warm up, then one ${d.formats.find(f => f.id === finisher?.formatId)?.name ?? ''} piece.` : `${pos.block.name} block, week ${pos.week}: ${tmpl.name}. ` + (anchor ? `${anchor.name} is your anchor${anchor.reasons.includes('REP_LADDER') ? ', one more rep than last time' : ''}. ` : '') +
     ([...new Set(reasons)].map(c => d.reasons[c]).filter(Boolean)[0] ?? `Leave ${pos.block.rir} in the tank on each set.`);
   const code = o.code ?? (kind === 'wod' ? 'C' : 'S');
   const base = { kind, code, date: o.date, dayName: kind === 'wod' ? 'WOD' : tmpl.name, programId: prog.id, blockName: pos.block.name, week: pos.week, deload: pos.block.deload, readiness: o.readiness, minutes: o.minutes, items, finisher, why, reasons: [...new Set(reasons)] };
-  return fitSession({ ...base, blocks: buildBlocks(d, p, st, o, base, used) }, o.minutes);
+  const fitted = fitSession({ ...base, blocks: buildBlocks(d, p, st, o, base, used) }, o.minutes);
+  fitted.why = coachNote(fitted, st);
+  return fitted;
+}
+
+const GRIP_HOLDS = new Set(['handles', 'suitcase', 'offset']);
+
+function metconMinutes(formatId: string) {
+  if (formatId === 'tabata') return 16;
+  if (formatId === 'emom' || formatId === 'e2mom' || formatId === 'deathby') return 16;
+  if (formatId === 'chipper') return 15;
+  return 20;
+}
+
+/** A heavy carry does not follow a max-grip pull. Bubble the carry later, or ahead of that pull. */
+function separateGrip(d: Data, items: SessionItem[]) {
+  const ex = (it: SessionItem) => exById(d, it.exerciseId);
+  for (let pass = 0; pass < items.length; pass++) {
+    let moved = false;
+    for (let i = 1; i < items.length; i++) {
+      const prev = ex(items[i - 1]);
+      const cur = ex(items[i]);
+      if (!(prev?.pattern === 'pull' && GRIP_HOLDS.has(prev.hold) && cur?.pattern === 'carry')) continue;
+      if (i < items.length - 1) {
+        const tmp = items[i]; items[i] = items[i + 1]; items[i + 1] = tmp;
+      } else {
+        const tmp = items[i - 1]; items[i - 1] = items[i]; items[i] = tmp;
+      }
+      moved = true;
+    }
+    if (!moved) break;
+  }
 }
 
 function shellBlock(id: string, kind: WorkoutBlock['kind'], formatId: string, minutes: number): WorkoutBlock {
@@ -167,6 +215,7 @@ export function buildPlanned(d: Data, p: Profile, st: AppState, o: { date: strin
     readiness, minutes: o.minutes, items: [], why: '', reasons: [],
     blocks: [shellBlock('warmup', 'warmup', 'flow', 5), shellBlock('main', 'main', formatId, 20), shellBlock('cooldown', 'cooldown', 'flow', 3)],
   };
+  draft.why = coachNote(draft);
   return fitSession(draft, o.minutes);
 }
 
@@ -178,7 +227,17 @@ function buildFinisher(d: Data, p: Profile, st: AppState, o: BuildOpts, formatId
   const pool = d.exercises.filter(e => ['locomotion', 'carry', 'lunge', 'core', 'shoulder', 'complex', 'squat'].includes(e.pattern) && !used.has(e.id) && e.level <= 3 &&
     isEligible(e, p, st, o.date, o.readiness, o.extraExclude ?? []) &&
     !(fmt.rules.banPatterns ?? []).includes(e.pattern) && !(fmt.rules.banOverhead && e.overhead));
-  const pick = (pred: (e: Exercise) => boolean) => { const c = pool.filter(e => pred(e) && !used.has(e.id)); if (!c.length) return undefined; const e = c[Math.floor(r() * c.length)]; used.add(e.id); return e; };
+  const avoid = new Set([...used].map(id => exById(d, id)?.pattern).filter((p): p is string => !!p));
+  const pick = (pred: (e: Exercise) => boolean) => {
+    let c = pool.filter(e => pred(e) && !used.has(e.id));
+    const fresh = c.filter(e => !avoid.has(e.pattern));
+    if (fresh.length) c = fresh;
+    if (!c.length) return undefined;
+    const e = c[Math.floor(r() * c.length)];
+    used.add(e.id);
+    avoid.add(e.pattern);
+    return e;
+  };
   let picks: (Exercise | undefined)[];
   if (formatId === 'racesim' || (hybrid && formatId === 'ruckhybrid')) picks = [pool.find(e => e.id === 'run'), pick(e => e.id === 'walking_lunge_front_load' || e.id === 'walking_lunge_shoulder'), pick(e => e.pattern === 'carry'), pick(e => e.id === 'bag_over_burpee_shuttle' || e.id === 'sandbag_burpee_over')];
   else picks = [pick(e => !e.ballistic && (e.pattern === 'squat' || e.pattern === 'lunge')), pick(e => e.pattern === 'carry' || e.pattern === 'locomotion'), pick(e => e.pattern === 'core'), ...(count > 3 ? [pick(e => e.pattern === 'shoulder' || e.pattern === 'complex' || e.pattern === 'lunge')] : [])];

@@ -1,17 +1,55 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../ctx';
-import { DATA, addDays, exById, type BlockExercise, type WorkoutBlock } from '../engine';
+import { ClockFace } from '../ClockFace';
+import { DATA, addDays, exById, fmtDown, type BlockExercise, type WorkoutBlock } from '../engine';
 import { Glyph, IconBack, IconCheck, IconHeart } from '../icons';
 import {
-  defaultMark, findEx, firstWorkKey, historyFor, kcalFor, loadChoices, prescribe, recommendations, removeAt, replaceAt, setExerciseLoad, setKey, setSets, tally, weekday,
+  blockHead, defaultMark, findEx, firstWorkKey, historyFor, kcalFor, loadChoices, prescribe, recommendations, removeAt, replaceAt, setExerciseLoad, setKey, setSets, showsSetChips, tally, weekday,
   type SetMark,
 } from '../plan';
+import { Rx } from '../Rx';
 import { swipeCommit } from '../touch';
 import { demoUrl } from '../track';
 import { today as todayDate, type Today } from '../today';
 import { useNow } from '../useNow';
 import { Sheet } from '../ui';
 import { Discard } from './Discard';
+
+function applySetToggle(t: Today, block: WorkoutBlock, ei: number, i: number, restSec: number): Today {
+  const ex = block.exercises[ei];
+  const k = setKey(block.id, ei, i);
+  const prev = readMark(t, ex, block.id, ei, i);
+  const logged = !prev.logged;
+  const marks = { ...t.marks, [k]: { ...prev, logged } };
+  const view = { ...t, marks };
+  const straight = block.formatId === 'strength';
+  const roundDone = block.formatId === 'superset' && block.exercises.every((other, oei) => readMark(view, other, block.id, oei, i).logged);
+  let restUntil = t.restUntil;
+  let restFor = t.restFor;
+  if (!logged) { restUntil = undefined; restFor = undefined; }
+  else if (straight || roundDone) { restUntil = Date.now() + restSec * 1000; restFor = ex.name; }
+  return { ...t, startedAt: logged ? (t.startedAt ?? Date.now()) : t.startedAt, marks, restUntil, restFor };
+}
+
+function SetChip({ n, on, reps, onToggle, onEdit }: { n: number; on: boolean; reps: number; onToggle: () => void; onEdit: () => void }) {
+  const timer = useRef<number | undefined>(undefined);
+  const held = useRef(false);
+  return (
+    <button
+      className={on ? 'setchip on' : 'setchip'}
+      aria-label={on ? `Undo set ${n}` : `Log set ${n}, ${reps} reps`}
+      onPointerDown={e => {
+        e.stopPropagation();
+        held.current = false;
+        timer.current = window.setTimeout(() => { held.current = true; onEdit(); }, 450);
+      }}
+      onPointerUp={e => { e.stopPropagation(); window.clearTimeout(timer.current); }}
+      onPointerCancel={() => window.clearTimeout(timer.current)}
+      onClick={e => { e.stopPropagation(); if (!held.current) onToggle(); held.current = false; }}
+      onContextMenu={e => { e.preventDefault(); e.stopPropagation(); onEdit(); }}
+    >{on ? <IconCheck /> : n}</button>
+  );
+}
 
 function readMark(t: Today, ex: BlockExercise, blockId: string, ei: number, i: number): SetMark {
   const key = setKey(blockId, ei, i);
@@ -42,7 +80,12 @@ export function Active() {
     toast({ text: `Removed ${name}`, undo: () => setToday(t => t ? { ...t, session: prev } : t) });
   }
 
-  let lastKind = '';
+  const resting = !!today.restUntil && today.restUntil > now;
+  const tapRound = clock.cfg?.mode === 'fortime' || clock.cfg?.mode === 'amrap';
+  function logRound() {
+    clock.addRound();
+    setToday(t => t ? { ...t, rounds: (t.rounds ?? 0) + 1 } : t);
+  }
   return (
     <div>
       <div className="top">
@@ -56,39 +99,55 @@ export function Active() {
           <div className="stat"><span>Volume</span><b>{stats.volume.toLocaleString('en-US')} {profile.units}</b></div>
         </div>
         {clock.view && (
-          <div className="clockstrip">
-            <div><div className="small muted">{clock.label}</div><b>{clock.view.big}</b></div>
-            <span className="grow" />
-            {clock.running ? <button className="ghost" onClick={clock.pause}>Pause</button> : <button className="ghost" onClick={clock.resume}>{clock.view.done ? 'Done' : 'Resume'}</button>}
-            {clock.cfg?.mode === 'amrap' && <button className="ghost" onClick={() => { clock.addRound(); setToday(t => t ? { ...t, rounds: (t.rounds ?? 0) + 1 } : t); }}>+1 round</button>}
-            <button className="ghost" onClick={clock.clear}>Clear</button>
+          <ClockFace clock={clock} onRound={tapRound ? logRound : undefined} onExtra={clock.cfg?.mode === 'amrap' && clock.view.done ? () => clock.addExtra() : undefined} />
+        )}
+        {!clock.view && resting && (
+          <div className="clockface rest" data-phase="REST">
+            <div className="phase">REST</div>
+            <div className="big">{fmtDown((today.restUntil! - now) / 1000)}</div>
+            <div className="overall">Session {fmt(elapsed)}{today.restFor ? ` · ${today.restFor}` : ''}</div>
           </div>
         )}
       </div>
       <div className="exlist">
-        {session.blocks.map((block, bi) => block.kind === 'cooldown' ? null : block.exercises.map((ex, ei) => {
-          const head = block.kind !== lastKind ? (lastKind = block.kind, true) : false;
-          const logged = Array.from({ length: ex.sets }, (_, i) => readMark(today, ex, block.id, ei, i).logged).filter(Boolean).length;
-          const pat = exById(DATA, ex.exerciseId)?.pattern;
+        {session.blocks.map((block, bi) => {
+          if (block.kind === 'cooldown') return null;
+          const chips = showsSetChips(block);
+          const supers = block.exercises.length > 1 && chips;
           return (
-            <div key={`${block.id}-${ei}`}>
-              {head && (
-                <div className="between" style={{ marginTop: 12 }}>
-                  <b>{block.kind === 'warmup' ? 'Warm-up' : block.kind === 'finisher' ? block.formatName : 'Lifting'}</b>
-                  {block.kind === 'finisher' && <button className="chip" onClick={() => clock.start(block.clock, block.formatName)}>Start timer</button>}
-                </div>
-              )}
-              <SwipeRow kind={block.kind} onOpen={() => open(block, ei)} onReplace={() => { setToday(t => t ? { ...t, openKey: `${block.id}:${ei}` } : t); go({ name: 'replace' }); }} onDelete={() => onDelete(bi, ei, ex.name)}>
-                <Glyph exerciseId={ex.exerciseId} pattern={pat} size={48} />
-                <div className="mid">
-                  <b>{ex.name}</b>
-                  <div className="small muted">{logged}/{ex.sets} logged{ex.load ? ` · ${ex.load.weight} ${profile.units}` : ''}</div>
-                  <div className="bar"><i style={{ width: `${ex.sets ? (100 * logged) / ex.sets : 0}%` }} /></div>
-                </div>
-              </SwipeRow>
+            <div key={block.id} className={supers ? 'block ss' : 'block'}>
+              <div className="between">
+                <div className="blockhead">{blockHead(block)}</div>
+                {!chips && block.kind !== 'warmup' && clock.label !== blockHead(block) && (
+                  <button className="chip" onClick={() => clock.start({ ...block.clock, ready: 10, names: block.exercises.map(e => e.name) }, blockHead(block))}>Start timer</button>
+                )}
+              </div>
+              {block.exercises.map((ex, ei) => {
+                const pat = exById(DATA, ex.exerciseId)?.pattern;
+                const marks = Array.from({ length: ex.sets }, (_, i) => readMark(today, ex, block.id, ei, i));
+                return (
+                  <SwipeRow key={`${block.id}-${ei}`} kind={block.kind} onOpen={() => open(block, ei)} onReplace={() => { setToday(t => t ? { ...t, openKey: `${block.id}:${ei}` } : t); go({ name: 'replace' }); }} onDelete={() => onDelete(bi, ei, ex.name)}>
+                    <Glyph exerciseId={ex.exerciseId} pattern={pat} size={48} />
+                    <div className="mid">
+                      <b>{ex.name}</b>
+                      {chips && (
+                        <div className="setchips">
+                          {marks.map((m, i) => (
+                            <SetChip key={i} n={i + 1} reps={m.reps} on={m.logged} onEdit={() => open(block, ei)} onToggle={() => {
+                              const rest = block.restSec ?? profile.restAccessory ?? 90;
+                              setToday(t => t ? applySetToggle(t, block, ei, i, rest) : t);
+                            }} />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <Rx ex={ex} units={profile.units} />
+                  </SwipeRow>
+                );
+              })}
             </div>
           );
-        }))}
+        })}
       </div>
       <div className="dock">
         <Discard />
@@ -120,7 +179,10 @@ function SwipeRow({ kind, onOpen, onReplace, onDelete, children }: { kind?: stri
     <div className="swipe">
       <div className="under"><span className="go">Replace</span><span className="no">Delete</span></div>
       <div className="face" data-kind={kind} style={{ transform: `translateX(${dx}px)` }}
-        onPointerDown={e => { start.current = { x: e.clientX, y: e.clientY }; moved.current = false; e.currentTarget.setPointerCapture(e.pointerId); }}
+        onPointerDown={e => {
+          if ((e.target as HTMLElement).closest('.setchip')) return;
+          start.current = { x: e.clientX, y: e.clientY }; moved.current = false; e.currentTarget.setPointerCapture(e.pointerId);
+        }}
         onPointerMove={e => {
           if (!start.current) return;
           const x = e.clientX - start.current.x;

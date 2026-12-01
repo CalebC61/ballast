@@ -27,6 +27,29 @@ Tags: **[P]** peer-reviewed or an official body (ACSM, WHO, NHS, US Army, HYROX,
 - **Run and ruck.** Run volume rises about 10% and never more than 30%, with a lighter week every 4th week. Ruck load starts from bodyweight, stays under one third, and does not go up in the same week as distance. Two slow rucks hold the load down. A bag heavier than the cap is not used; the app asks for a pack.
 - **Deload.** Level 1 every 6th week, level 2 every 5th, level 3 every 4th. Also after two hard weeks, two beat-up days, anchor pain, or two missed anchors. Deload volume is about two thirds, and the week does not advance progression.
 
+## Timers
+
+Each format uses one big clock. The phase name (WORK, REST, GET READY, ROUND 3 of 10) sits above it. Overall time, distance, and the logged-round count stay on a smaller line. This matches the way SmartWOD, WODProof, and Gravl split a workout clock from the set logger: the clock owns conditioning, and the set chips own straight sets. [design]
+
+The screen refreshes four times a second. The number itself is `now - start - paused`, so locking the phone does not make the clock run slow. Pause stores the timestamp. Resume adds that gap to the paused total. The running clock is saved in `localStorage` (`ballast.timer`) and comes back after a reload. A timed block can start with a 10 second GET READY. The last three seconds, and each new EMOM interval, play a short beep.
+
+| Format | Big clock | What a tap does | Small line |
+| --- | --- | --- | --- |
+| For Time, rounds for time, chipper, race order | Counts up | Logs a round and its split | Time cap |
+| AMRAP | Counts down the block | Logs a round. After 0:00, +1 rep for the partial round | Rounds done |
+| EMOM | Counts down the current minute, then resets | Nothing. The minute advances itself | ROUND n of N, overall time left, this minute's exercise |
+| E2MOM | Same, on a 2 minute window | Nothing | Window n of N |
+| Tabata, 30/30, intervals | Work countdown, then rest countdown. Work is blue, rest is orange | Nothing | Round n of N, overall time left |
+| Straight sets, superset | Rest countdown after a set chip (a superset waits until the round is done) | The chip logs or undoes the set | Session elapsed |
+| Run, jog, ruck | Elapsed time | Nothing | Distance and pace |
+| Interval run | Work and rest, same as intervals | Nothing | Session elapsed, distance, pace |
+
+## Coach
+
+A generated day should read like a person wrote it. The warm-up uses the same patterns as the main work. A heavy carry does not sit on top of a handles pull. The same pattern does not show up three times. An AMRAP, EMOM, or for-time piece stays at or under 20 minutes. Extra time on a long conditioning day becomes a short strength primer, not a longer grind. The one-line Coach's note says why: lighter legs after squats, a rep added on the main lift, an easy day, a deload. Variety comes from the week seed, not from shuffling every slot. [design]
+
+Starting a preset or a custom workout is what replaces that day in the week. Discard puts the original week back. Only later days that would repeat lower-body work, or the same main muscle inside two days, move. Logged days stay as they were, and a moved day says "Week adjusted".
+
 ## Where the evidence is thin
 
 Sandbag-specific set and rest numbers, the exact 5- and 6-day orders, deload cadence by level, the time-model seconds per rep, 80/20 for recreational athletes, and ruck frequency (Army vs GORUCK disagree). Those are marked [design] in the engine spec. The app should not claim they are proven.

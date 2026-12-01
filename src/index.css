@@ -77,6 +77,16 @@ button.exrow { text-align: left; width: 100%; }
 .exrow { background: var(--card); border-radius: 16px; padding: 10px; }
 .exrow .mid, .face .mid, .item .mid { flex: 1; min-width: 0; }
 .exrow b, .face b { display: block; font-size: 15px; }
+.block { margin-top: 8px; }
+.blockhead { margin: 12px 0 4px; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--mut); }
+.block.ss { border-left: 3px solid #ffb020; padding-left: 8px; }
+.rx { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; min-width: 76px; }
+.rx .sets { color: #ffb020; font-weight: 800; font-size: 14px; }
+.rx .work { color: var(--acc); font-weight: 800; font-size: 18px; }
+.rx .load { color: #fff; font-weight: 700; font-size: 13px; }
+.setchips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.setchip { min-width: 56px; min-height: 56px; border-radius: 28px; border: 0; background: #242428; color: #fff; font-weight: 800; font-size: 18px; }
+.setchip.on { background: var(--acc); color: #041820; }
 .grip { width: 22px; border: 0; background: transparent; color: var(--mut); padding: 8px 0; letter-spacing: -2px; }
 .pill { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 3px 7px; font-size: 11px; font-weight: 800; background: #062838; color: var(--acc); }
 .pill.ss { background: #241c10; color: #ffb020; }
@@ -148,6 +158,18 @@ textarea { min-height: 72px; resize: vertical; }
 .stat b { font-size: 18px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .clockstrip { display: flex; align-items: center; gap: 8px; background: #14180a; border-radius: 14px; padding: 8px 10px; margin-top: 8px; }
 .clockstrip b { font-size: 22px; font-variant-numeric: tabular-nums; color: var(--acc); }
+.clockface { text-align: center; background: #141414; border-radius: 18px; padding: 14px 10px 10px; margin-top: 10px; }
+.clockface .phase { font-size: 13px; font-weight: 800; letter-spacing: 0.16em; color: var(--acc); }
+.clockface .big, .clockface .bigbtn { font-size: 64px; font-weight: 800; letter-spacing: -0.045em; line-height: 1; font-variant-numeric: tabular-nums; margin: 4px 0; }
+.clockface .bigbtn { background: none; border: 0; color: inherit; width: 100%; padding: 0; min-height: 64px; }
+.clockface .exercise { font-size: 16px; font-weight: 700; margin-top: 2px; }
+.clockface .overall { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.clockface .faceacts { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
+.clockface.work { background: #062028; }
+.clockface.work .phase, .clockface.work .big, .clockface.work .bigbtn { color: var(--acc); }
+.clockface.rest { background: #2a1c08; }
+.clockface.rest .phase, .clockface.rest .big, .clockface.rest .bigbtn { color: #ffb020; }
+.clockface.ready .phase { color: #fff; }
 .swipe { position: relative; border-radius: 16px; overflow: hidden; }
 .under { position: absolute; inset: 0; display: flex; font-weight: 800; }
 .under .go { background: #063044; color: var(--acc); display: flex; align-items: center; padding-left: 14px; width: 50%; }
