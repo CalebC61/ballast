@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { blockHead, doseParts, nextAfterLog, sessionParts, showsSetChips, workLine } from './plan';
+import { blockHead, doseParts, fmtElapsed, nextAfterLog, sessionParts, showsSetChips, workLine } from './plan';
+import { loggedDates } from './week';
+import type { AppState } from './engine';
 
 describe('row prescription', () => {
   it('splits sets from reps, distance, and time', () => {
@@ -13,6 +15,14 @@ describe('row prescription', () => {
     expect(nextAfterLog(2, 0, 0, [2, 2])).toEqual({ nextEi: 1, rest: false, done: false });
     expect(nextAfterLog(2, 1, 0, [2, 2])).toEqual({ nextEi: 0, rest: true, done: false });
     expect(nextAfterLog(2, 1, 1, [2, 2])).toEqual({ nextEi: 1, rest: true, done: true });
+    expect(fmtElapsed(2)).toBe('2s');
+    expect(fmtElapsed(257)).toBe('4:17');
+    const state = { patterns: {}, paused: {}, weekSetAdj: 0, log: [
+      { id: 'short', date: '2026-12-01', kind: 'offplan', seconds: 2 },
+      { id: 'real', date: '2026-12-02', kind: 'session', seconds: 120 },
+    ] } as AppState;
+    expect(loggedDates(state).has('2026-12-01')).toBe(false);
+    expect(loggedDates(state).has('2026-12-02')).toBe(true);
   });
   it('uses set chips only for straight sets and supersets', () => {
     expect(showsSetChips({ kind: 'main', formatId: 'strength' })).toBe(true);
@@ -38,7 +48,7 @@ describe('row prescription', () => {
     expect(parts.map(p => p.title)).toEqual(['Warm-up', 'Part 1 · Strength', 'Part 2 · Superset', 'Part 3 · Finisher']);
     expect(parts[1].instruction).toContain('rest 2:00');
     expect(parts[2].instruction).toContain('back to back');
-    expect(parts[3].instruction).toBe('12 min: as many rounds as you can of the moves below.');
+    expect(parts[3].instruction).toBe('12 min: as many rounds as you can of the moves below');
     expect(parts[3].hint).toBe('AMRAP');
     expect(parts.some(p => /straight sets/i.test(p.title))).toBe(false);
   });

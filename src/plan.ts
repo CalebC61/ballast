@@ -113,8 +113,9 @@ export function workLine(item: { dose: string; reps: number[]; amount?: number |
   return load ? `${work} · ${load}` : work;
 }
 
-export function loggedBlurb(log: { finisherScore?: string; distanceM?: number; sets?: number; offplan?: { minutes?: number }; session?: { minutes?: number; items?: unknown[] } } | undefined, units: Units) {
+export function loggedBlurb(log: { finisherScore?: string; distanceM?: number; seconds?: number; sets?: number; offplan?: { minutes?: number }; session?: { minutes?: number; items?: unknown[] } } | undefined, units: Units) {
   if (!log) return '';
+  if (log.seconds != null && log.seconds < 60) return fmtElapsed(log.seconds);
   if (log.finisherScore) return log.finisherScore;
   if (log.distanceM && log.distanceM > 0) {
     const n = log.distanceM / (units === 'kg' ? 1000 : 1609.344);
@@ -202,14 +203,14 @@ function partCopy(kind: PartKind, blocks: { block: WorkoutBlock }[]): { instruct
   const c = b?.clock;
   const mins = Math.round(c?.minutes || b?.restSec || 10);
   const name = (b?.formatName || '').replace(/\(.*\)/, '').trim();
-  if (c?.mode === 'amrap' || b?.formatId === 'amrap') return { instruction: `${mins} min: as many rounds as you can of the moves below.`, hint: 'AMRAP' };
+  if (c?.mode === 'amrap' || b?.formatId === 'amrap') return { instruction: `${mins} min: as many rounds as you can of the moves below`, hint: 'AMRAP' };
   if (c?.mode === 'emom' || b?.formatId === 'emom' || b?.formatId === 'e2mom') {
     const every = (c?.window ?? 60) >= 120 ? `Every ${(c?.window ?? 120) / 60} minutes` : 'Every minute on the minute';
-    return { instruction: `${every} for ${mins} min.`, hint: name || 'EMOM' };
+    return { instruction: `${every} for ${mins} min`, hint: name || 'EMOM' };
   }
   if (c?.mode === 'tabata' || b?.formatId === 'tabata') return { instruction: `${c?.rounds ?? 8} rounds of ${c?.work ?? 20}s work and ${c?.rest ?? 10}s rest.`, hint: 'Tabata' };
   if (c?.mode === 'interval') return { instruction: `${c?.rounds ?? 6} rounds of ${c?.work ?? 30}s hard and ${c?.rest ?? 60}s easy.`, hint: 'Intervals' };
-  return { instruction: `For time, cap ${mins} min.`, hint: name && !/for time/i.test(name) ? name : 'For time' };
+  return { instruction: `For time, cap ${mins} min`, hint: name && !/for time/i.test(name) ? name : '' };
 }
 
 /** Warm-up, then up to a few work parts, then cool-down. Consecutive straight sets share one part. */
@@ -243,6 +244,16 @@ export function hms(sec: number) {
   const s = Math.max(0, Math.floor(sec));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
   return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+
+/** Under a minute stays in seconds. Longer times are m:ss, not a rounded minute. */
+export function fmtElapsed(sec: number) {
+  const s = Math.max(0, Math.floor(sec));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  if (m < 60) return `${m}:${String(r).padStart(2, '0')}`;
+  return hms(s);
 }
 
 export function weekday(date: string) {
@@ -446,7 +457,7 @@ function reindex(session: Session): Session {
     else b.title = `${L} · ${anchor ? 'Main lift' : 'Lift'}`;
     b.rounds = Math.max(1, ...b.exercises.map(e => e.sets));
     b.exercises.forEach((ex, ei) => {
-      ex.tag = b.exercises.length > 1 ? `${L}${ei + 1}` : undefined;
+      ex.tag = b.exercises.length > 1 ? `A${ei + 1}` : undefined;
       const prev = session.items.find(i => i.exerciseId === ex.exerciseId && !used.has(i));
       const item: SessionItem = prev
         ? { ...prev, name: ex.name, sets: ex.sets, reps: [...ex.reps], load: ex.load, dose: ex.dose, amount: typeof ex.amount === 'number' ? ex.amount : prev.amount }

@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { useApp } from '../ctx';
-import { DATA, adapt, type LogEntry, type Rating } from '../engine';
+import { DATA, adapt, elapsedSeconds, metconScore, type LogEntry, type Rating } from '../engine';
 import { IconBack, Mark } from '../icons';
-import { metconScore } from '../engine';
-import { hms, kcalFor, loggedReps, resultsFrom, tally, workLine, xpFor } from '../plan';
+import { fmtElapsed, hms, kcalFor, loggedReps, resultsFrom, tally, workLine, xpFor } from '../plan';
 import { applyOverallEffort, countsAsTraining } from '../track';
 import { newId, today as todayDate } from '../today';
 
@@ -12,8 +11,9 @@ export function Save() {
   const [name, setName] = useState(today?.session.dayName ?? 'Workout');
   const [mins, setMins] = useState(() => {
     if (!today?.startedAt) return Math.max(1, today?.minutes ?? 1);
-    return Math.max(1, Math.round((Date.now() - today.startedAt) / 60000));
+    return Math.max(1, Math.round(elapsedSeconds(today.startedAt, Date.now(), today.sessionPauseAt ?? null, today.sessionPausedAcc ?? 0) / 60));
   });
+  const [editedTime, setEditedTime] = useState(false);
   const [date, setDate] = useState(today?.session.date ?? todayDate());
   const [fav, setFav] = useState(false);
   const [effort, setEffort] = useState<Rating>('right');
@@ -22,9 +22,9 @@ export function Save() {
   const stats = tally(today.session, today.marks);
   const score = (clock.cfg ? metconScore(clock.cfg, clock.elapsed, clock.rounds, clock.extra) : null) || today.score || (today.rounds ? `${today.rounds} rounds` : undefined);
   const trained = countsAsTraining(stats.logged, clock.rounds || today.rounds || 0, clock.extra);
-  const capped = !!(clock.view?.done && clock.cfg && (clock.cfg.mode === 'fortime' || clock.cfg.mode === 'amrap' || clock.cfg.mode === 'emom'));
-  const savedMinutes = capped ? Math.max(1, Math.round(clock.cfg!.minutes)) : mins;
-  const seconds = savedMinutes * 60;
+  const lived = today.startedAt ? elapsedSeconds(today.startedAt, Date.now(), today.sessionPauseAt ?? null, today.sessionPausedAcc ?? 0) : (today.minutes ?? 1) * 60;
+  const seconds = editedTime ? Math.max(1, mins * 60) : Math.max(1, Math.round(lived));
+  const savedMinutes = Math.max(1, Math.round(seconds / 60));
   const kcal = kcalFor(savedMinutes, profile.bodyweight, profile.units, 'strength');
 
   function save() {
@@ -59,7 +59,8 @@ export function Save() {
         <div className="seg">{(['easy', 'right', 'hard'] as const).map(r => <button key={r} className={effort === r ? 'on' : ''} onClick={() => setEffort(r)}>{r[0].toUpperCase() + r.slice(1)}</button>)}</div>
       </div>
       <div className="field">Name<input value={name} onChange={e => setName(e.target.value)} /></div>
-      <div className="field">Duration (minutes)<input type="number" value={mins} onChange={e => setMins(Math.max(1, +e.target.value || 1))} /></div>
+      <div className="field">Duration (minutes)<input type="number" value={editedTime ? mins : savedMinutes} onChange={e => { setEditedTime(true); setMins(Math.max(1, +e.target.value || 1)); }} /></div>
+      <p className="small muted">Elapsed {fmtElapsed(seconds)}</p>
       <div className="field">Date<input type="date" value={date} onChange={e => setDate(e.target.value)} /></div>
       <div className="stats">
         <div className="stat"><span>Energy</span><b>{kcal} kcal</b></div>
@@ -114,7 +115,7 @@ export function Summary() {
   return (
     <div>
       <div className="top"><Mark /><div><div className="small muted">{profile.name || 'Ballast'}</div><h1 style={{ fontSize: 28 }}>{title}</h1></div></div>
-      <div className="muted kbd">{hms(seconds)}</div>
+      <div className="muted kbd" data-testid="summary-time">{fmtElapsed(seconds)}</div>
       <div className="grid4" style={{ marginTop: 12 }}>
         <div className="ringcell"><b>{volume.toLocaleString('en-US')}</b><span>Volume {profile.units}</span></div>
         <div className="ringcell"><b>{kcal}</b><span>kcal</span></div>
@@ -132,6 +133,7 @@ export function Summary() {
         return <div key={i.exerciseId} className="between" style={{ padding: '8px 0', borderTop: '1px solid #222' }}><b>{i.name}</b><span className="muted">{workLine(i, reps, profile.units)}</span></div>;
       })}
       {entry.finisherScore && <p className="note">Score {entry.finisherScore}</p>}
+      {entry.note && <p className="note" data-testid="summary-notes">{entry.note}</p>}
       <div className="dock">
         <button className="ghost" onClick={() => go({ name: 'share', id: entry.id })}>Share</button>
         <button className="primary" onClick={() => go({ name: 'train' })}>Done</button>

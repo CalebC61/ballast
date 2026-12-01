@@ -98,6 +98,12 @@ export function Cardio() {
   function finish() {
     if (!run) return;
     const seconds = Math.max(1, Math.round(elapsed || clock.elapsed || 0));
+    if (seconds < 60 && !confirm(`This was only ${seconds} seconds. Save it as its own session?`)) {
+      setRun(null);
+      clock.clear();
+      go({ name: 'train' });
+      return;
+    }
     const minutes = Math.max(1, Math.round(seconds / 60));
     const kcal = kcalFor(minutes, profile.bodyweight, profile.units, run.kind === 'hiit' ? 'hiit' : run.kind);
     const id = newId();

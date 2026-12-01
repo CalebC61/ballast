@@ -62,7 +62,7 @@ export function Overview() {
       <div className="h3">Coach's note</div>
       <p className="note">{session.why}</p>
       {today?.preset && !started && (
-        <button className="chip" data-testid="shuffle-workout" onClick={() => {
+        <button className="ghost shuffle" data-testid="shuffle-workout" onClick={() => {
           const preset = today.preset!;
           const seed = preset.seed + 1;
           try {
@@ -118,7 +118,7 @@ export function Overview() {
             <div key={`${part.kind}-${part.title}-${part.blocks[0]?.bi ?? 0}`} className={part.kind === 'superset' ? 'block ss' : 'block'} data-testid="part">
               {part.kind === 'warmup' ? null : <div className="parthead" data-testid="part-title">{part.title}</div>}
               {part.kind === 'warmup' && <div className="between"><div className="parthead" data-testid="part-title">Warm-up</div><button className="linkish" onClick={() => setWarmOpen(false)}>Hide</button></div>}
-              <p className="partline" data-testid="part-instruction">{part.instruction}{part.hint && !part.instruction.toLowerCase().includes(part.hint.toLowerCase()) ? <span className="parthint"> · {part.hint}</span> : null}</p>
+              <p className="partline" data-testid="part-instruction">{part.instruction.replace(/\.\s*$/, '')}{part.hint && !part.instruction.toLowerCase().includes(part.hint.toLowerCase()) ? <span className="parthint"> · {part.hint}</span> : null}</p>
               {part.blocks.map(({ block, bi }) => {
                 const cards = block.exercises.map((ex, ei) => {
                 const idx = rows.findIndex(r => r.bi === bi && r.ei === ei);
@@ -161,6 +161,7 @@ export function Overview() {
           );
         })}
       </div>
+      <div className="scrollpad" />
       <div className="dock">
         {started && <Discard />}
         <button className="primary" data-testid="start-workout" onClick={() => {

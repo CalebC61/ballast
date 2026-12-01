@@ -114,8 +114,9 @@ export function buildWeek(d: Data, p: Profile, state: AppState, anyDate: string)
   return { weekStart: start, signature: settingsKey(p), days };
 }
 
+/** A planned day is done when a real session was saved that day. A short or ad-hoc cardio log does not close it. */
 export function loggedDates(state: AppState) {
-  return new Set(state.log.map(l => l.date.slice(0, 10)));
+  return new Set(state.log.filter(l => l.kind === 'session' && (l.seconds == null || l.seconds >= 60)).map(l => l.date.slice(0, 10)));
 }
 
 /** New settings rebuild open days. Days that already have a log stay as they were. */

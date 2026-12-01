@@ -178,6 +178,7 @@ export function Train() {
           openSession(session, day.date, undefined, 'built');
         } catch { toast({ text: 'Add a body weight and a bag in Profile first.' }); }
       }}>Train anyway</button>}
+      <div className="scrollpad" />
       <button className="fab" data-testid="fab-add" aria-label="Add workout" onClick={() => go({ name: 'train', sheet: true })}>+</button>
       {route.name === 'train' && route.sheet && (
         <Sheet title={genOpen ? 'Generate' : 'Add'} onClose={() => { setGenOpen(false); go({ name: 'train' }); }}>

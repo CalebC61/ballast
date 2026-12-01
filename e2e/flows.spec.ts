@@ -59,6 +59,29 @@ async function openClock(page: Page, mode: string, formatId: string, minutes: nu
   await expect(page.getByTestId('session-elapsed')).toBeVisible();
 }
 
+test('the block clock keeps running while a move is open', async ({ page }) => {
+  await openClock(page, 'fortime', 'fortime', 12);
+  const before = await page.getByTestId('clock').innerText();
+  await page.getByText('Bear Hug Squat').click();
+  await expect(page.getByTestId('readonly-detail')).toBeVisible();
+  await expect(page.getByTestId('clock')).toBeVisible();
+  await page.clock.fastForward(4_000);
+  await expect(page.getByTestId('clock')).not.toHaveText(before);
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByTestId('clock')).not.toHaveText(before);
+});
+
+test('notes and the real elapsed time show on the summary', async ({ page }) => {
+  await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('ballast.state') || '{"log":[]}');
+    state.log = [...(state.log || []), { id: 'n1', date: '2026-12-01', kind: 'session', title: 'Legs', seconds: 257, note: 'Squat A: knees ok', session: { blocks: [{ id: 'a', exercises: [] }], items: [], dayName: 'Legs', minutes: 4 }, results: [] }];
+    localStorage.setItem('ballast.state', JSON.stringify(state));
+    location.assign('/?note=1#summary/n1');
+  });
+  await expect(page.getByTestId('summary-notes')).toHaveText('Squat A: knees ok');
+  await expect(page.getByTestId('summary-time')).toHaveText('4:17');
+});
+
 test.beforeEach(async ({ page }) => {
   await boot(page);
 });
@@ -163,6 +186,7 @@ test('presets generate, shuffle, and can be edited', async ({ page }) => {
   await page.getByTestId('preset-full').click();
   await expect(page.getByText("Coach's note")).toBeVisible();
   await expect(page.getByTestId('start-workout')).toBeVisible();
+  await expect(page.getByTestId('shuffle-workout')).toHaveText('Shuffle');
   const names = () => page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').session.items.map((i: { name: string }) => i.name).join('|'));
   const first = await names();
   expect(first.length).toBeGreaterThan(3);

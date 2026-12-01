@@ -24,7 +24,9 @@ input, select, textarea { background: #242428; border: 0; border-radius: 12px; p
 input[type="checkbox"] { width: auto; padding: 0; accent-color: var(--acc); }
 button { cursor: pointer; }
 .app { max-width: 480px; margin: 0 auto; min-height: 100dvh; background: var(--bg); position: relative; }
-.pad { padding: 14px 16px 240px; }
+.pad { padding: 14px 16px calc(128px + env(safe-area-inset-bottom)); }
+.scrollpad { height: calc(96px + env(safe-area-inset-bottom)); }
+.shuffle { width: 100%; min-height: 48px; margin: 8px 0; }
 .top { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .sessionclock { text-align: right; line-height: 1.05; }
 .sessionclock span { display: block; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mut); font-weight: 800; }

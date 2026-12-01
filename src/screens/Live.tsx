@@ -78,13 +78,22 @@ export function Active() {
   const workAt = parts.slice(0, pi + 1).filter(p => p.kind !== 'warmup').length;
   const startedTimer = useRef('');
   useEffect(() => {
-    if (!current?.metcon || today?.sessionPauseAt || startedTimer.current === current.title) return;
+    if (!current?.metcon || today?.sessionPauseAt) return;
+    if (today?.restUntil && today.restUntil > Date.now()) return;
+    const planned = current.blocks[0]?.block.clock;
+    if (clock.startAt && clock.label === current.title && clock.cfg?.mode === planned?.mode) return;
     const names = current.blocks.flatMap(x => x.block.exercises.map(e => e.name));
     startedTimer.current = current.title;
     clock.start({ ...current.blocks[0].block.clock, ready: 10, names }, current.title);
-  }, [current?.title, today?.sessionPauseAt]);
+  }, [current?.title, today?.sessionPauseAt, today?.restUntil, clock.startAt, clock.label]);
+  useEffect(() => {
+    if (today?.restUntil && today.restUntil <= Date.now()) {
+      setToday(t => t?.restUntil && t.restUntil <= Date.now() ? { ...t, restUntil: undefined, restFor: undefined } : t);
+    }
+  }, [now, today?.restUntil, setToday]);
   useEffect(() => {
     if (!today || !current || current.kind === 'warmup' || !upcoming) return;
+    if (today.restUntil && today.restUntil > Date.now()) return;
     if (current.metcon) {
       if (clock.view?.done && clock.label === current.title) goPart(Math.min(parts.length - 1, pi + 1));
       return;
@@ -157,7 +166,8 @@ export function Active() {
           <div className="clockface rest" data-phase="REST">
             <div className="phase">REST</div>
             <div className="big">{fmtDown((today.restUntil! - now) / 1000)}</div>
-            <div className="overall">{today.restFor ? today.restFor : 'Between sets'}</div>
+            <div className="overall">{upcoming ? `Up next: ${upcoming.title}` : (today.restFor || 'Between sets')}</div>
+            <button className="ghost" data-testid="skip-rest" onClick={() => setToday(t => t ? { ...t, restUntil: undefined, restFor: undefined } : t)}>Skip rest</button>
           </div>
         )}
       </div>
@@ -166,7 +176,7 @@ export function Active() {
           <div data-testid="part">
             {current.kind === 'warmup' ? <div className="parthead" data-testid="part-title">Warm-up</div> : <div className="parthead" data-testid="part-progress">Part {workAt} of {work.length}</div>}
             {current.kind !== 'warmup' && <div className="parthead" data-testid="part-title">{current.title}</div>}
-            <p className="partline" data-testid="part-instruction">{current.instruction}{current.hint && !current.instruction.toLowerCase().includes(current.hint.toLowerCase()) ? <span className="parthint"> · {current.hint}</span> : null}</p>
+            <p className="partline" data-testid="part-instruction">{current.instruction.replace(/\.\s*$/, '')}{current.hint && !current.instruction.toLowerCase().includes(current.hint.toLowerCase()) ? <span className="parthint"> · {current.hint}</span> : null}</p>
             {upcoming && <p className="small muted" data-testid="up-next">Up next: {upcoming.title}</p>}
             {current.kind === 'warmup' && upcoming && <button className="chip" data-testid="start-part" onClick={() => goPart(pi + 1)}>Start {upcoming.title}</button>}
           </div>
@@ -200,6 +210,7 @@ export function Active() {
           return linked ? <Linked key={block.id}>{cards}</Linked> : <div key={block.id}>{cards}</div>;
         })}
       </div>
+      <div className="scrollpad" />
       <div className="dock">
         <Discard />
         <button className="primary" data-testid="finish-workout" onClick={() => go(left > 0 ? { name: 'active', warn: true } : { name: 'save' })}>Finish</button>
@@ -255,13 +266,14 @@ function SwipeRow({ kind, onOpen, onReplace, onDelete, children }: { kind?: stri
         }}
         onClick={() => { if (!moved.current) onOpen(); }}>
         {children}
+      <div className="scrollpad" />
       </div>
     </div>
   );
 }
 
 export function Logging() {
-  const { today, setToday, profile, setProfile, state, back, route } = useApp();
+  const { today, setToday, profile, setProfile, state, back, go, route, clock } = useApp();
   const now = useNow(true);
   const session = today?.session;
   const [showWarm, setShowWarm] = useState(true);
@@ -306,23 +318,32 @@ export function Logging() {
     }
   }
   function logIndex(index: number) {
-    const step = nextAfterLog(block!.exercises.length, ei, index, block!.exercises.map(e => e.sets));
-    const warm = block!.kind === 'warmup';
-    const rest = block!.restSec ?? (block!.kind === 'main' ? profile.restCompound ?? 120 : profile.restAccessory ?? 90);
-    setToday(t => {
-      if (!t || !ex || !block) return t;
-      const k = setKey(block.id, ei, index);
-      const prev = readMark(t, ex, block.id, ei, index);
-      const startRest = !warm && step.rest;
-      return {
-        ...t,
-        startedAt: t.startedAt ?? Date.now(),
-        marks: { ...t.marks, [k]: { ...prev, logged: true } },
-        openKey: `${block.id}:${step.nextEi}`,
-        restUntil: startRest ? Date.now() + rest * 1000 : undefined,
-        restFor: startRest ? ex.name : undefined,
-      };
-    });
+    if (!today || !session || !ex || !block) return;
+    const step = nextAfterLog(block.exercises.length, ei, index, block.exercises.map(e => e.sets));
+    const warm = block.kind === 'warmup';
+    const rest = block.restSec ?? (block.kind === 'main' ? profile.restCompound ?? 120 : profile.restAccessory ?? 90);
+    const k = setKey(block.id, ei, index);
+    const marksNext = { ...today.marks, [k]: { ...readMark(today, ex, block.id, ei, index), logged: true } };
+    const partsNow = sessionParts(session).filter(p => p.kind !== 'cooldown');
+    const at = partsNow.findIndex(p => p.blocks.some(b => b.block.id === block.id));
+    const part = partsNow[at];
+    const done = !!part && part.blocks.every(({ block: b }) => b.exercises.every((ex2, e2) => {
+      if (!showsSetChips(b)) return true;
+      return Array.from({ length: ex2.sets }, (_, i) => (marksNext[setKey(b.id, e2, i)] ?? readMark(today, ex2, b.id, e2, i)).logged).every(Boolean);
+    }));
+    const nextPart = partsNow[at + 1];
+    const startRest = !warm && step.rest;
+    const handoff = done && !!nextPart;
+    setToday(t => t ? {
+      ...t,
+      startedAt: t.startedAt ?? Date.now(),
+      marks: marksNext,
+      openKey: handoff ? t.openKey : `${block.id}:${step.nextEi}`,
+      partAt: t.partAt,
+      restUntil: startRest ? Date.now() + rest * 1000 : undefined,
+      restFor: handoff ? nextPart.title : startRest ? ex.name : undefined,
+    } : t);
+    if (handoff) go({ name: 'active' });
   }
   function logNext() {
     if (nextIdx < 0) { back(); return; }
@@ -399,6 +420,7 @@ export function Logging() {
       {showHist && <div className="card hist" data-testid="history">{hist.length === 0 && <div className="muted">No history yet.</div>}{hist.slice(0, 4).map(h => <div key={h.date}><span>{h.date}</span><span>{h.weight ? `${h.weight} ${profile.units}` : ''} {h.reps.join('-')} {h.rating ?? ''}</span></div>)}</div>}
       {!editable && (
         <div data-testid="readonly-detail">
+          {clock.view && <ClockFace clock={clock} />}
           <Rx ex={ex} units={profile.units} />
           <p className="note">{ex.cue}</p>
         </div>
@@ -435,6 +457,7 @@ export function Logging() {
           <label className="field">Notes
             <textarea data-testid="exercise-notes" value={today.notes?.[ex.exerciseId] ?? ''} onChange={e => setToday(t => t ? { ...t, notes: { ...t.notes, [ex.exerciseId]: e.target.value } } : t)} placeholder="Anything to remember" />
           </label>
+          <div className="scrollpad" />
         </>
       )}
       {editable && (
@@ -444,7 +467,7 @@ export function Logging() {
               <button onClick={() => shiftRest(-15_000)}>-15s</button>
               <b>REST {fmt(restLeft)}</b>
               <button onClick={() => shiftRest(15_000)}>+15s</button>
-              <button aria-label="Stop rest" onClick={() => setToday(t => t ? { ...t, restUntil: undefined } : t)}>■</button>
+              <button data-testid="skip-rest" onClick={() => setToday(t => t ? { ...t, restUntil: undefined, restFor: undefined } : t)}>Skip rest</button>
             </div>
           ) : (
             <>
