@@ -50,6 +50,16 @@ describe('starting a built workout adjusts only the days that clash', () => {
     expect(next.days.some(d => d.note)).toBe(false);
   });
 
+  it('does not overwrite a day that is already finished', () => {
+    const plan = week();
+    const kept = plan.days[0].session?.items[0].exerciseId;
+    const legs = session('2026-11-02', 'front_loaded_squat', 8, 'Custom legs');
+    const next = applyStartedWorkout(plan, legs, '2026-11-02', new Set(['2026-11-02']));
+    expect(next.days[0].session?.items[0].exerciseId).toBe(kept);
+    expect(next.days[0].type).toBe('strength');
+    expect(next.days.some(d => d.date !== '2026-11-02' && d.type === 'custom')).toBe(true);
+  });
+
   it('does not move a day that is already logged', () => {
     const plan = week();
     const legs = session('2026-11-02', 'front_loaded_squat', 8, 'Custom legs');

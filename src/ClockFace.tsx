@@ -8,7 +8,7 @@ export function ClockFace({ clock, onRound, onExtra }: { clock: Clock; onRound?:
   const tone = v.phaseLabel === 'REST' ? 'rest' : v.phaseLabel === 'WORK' ? 'work' : v.phaseLabel === 'GET READY' ? 'ready' : '';
   const last = clock.splits.length ? clock.splits[clock.splits.length - 1] : null;
   return (
-    <div className={`clockface ${tone}`} data-phase={v.phaseLabel}>
+    <div className={`clockface ${tone}`} data-testid="clock" data-phase={v.phaseLabel}>
       <div className="phase">{v.phaseLabel}</div>
       {onRound ? (
         <button className="bigbtn" onClick={onRound} aria-label="Log a round">{v.big}</button>

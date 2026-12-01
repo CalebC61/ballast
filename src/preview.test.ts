@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Session } from './engine';
-import { discardWorkout, previewStrength, startRun, startStrength, tileAction } from './preview';
+import { discardInProgress, discardWorkout, previewStrength, startRun, startStrength, tileAction } from './preview';
 import { emptyState } from './today';
 
 const session = { dayName: 'Run day', date: '2026-12-01', minutes: 30, kind: 'full', items: [], blocks: [], readiness: 'normal' } as unknown as Session;
@@ -36,5 +36,13 @@ describe('Train tiles do not start a workout', () => {
     expect(after.state.log).toEqual(state.log);
     expect(after.state.log).toHaveLength(1);
     expect(after.state).toBe(state);
+  });
+
+  it('every discard path restores the week snapshot', () => {
+    const original = { weekStart: '2026-11-30', signature: 'a', days: [{ date: '2026-12-01', weekday: 1, rest: false, type: 'strength', minutes: 45 }] };
+    const changed = { ...original, days: [{ ...original.days[0], type: 'custom', note: 'Week adjusted' }] };
+    const today = { ...previewStrength(session), origin: 'custom' as const, weekBefore: original, startedAt: 10 };
+    expect(discardInProgress(today, changed).week).toEqual(original);
+    expect(discardInProgress(previewStrength(session), changed).week).toEqual(changed);
   });
 });

@@ -6,6 +6,37 @@ export const fmtClock = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${Str
 export function elapsedSeconds(startAt: number, now: number, pausedAt: number | null, pausedAcc: number): number {
   return Math.max(0, ((pausedAt ?? now) - startAt - pausedAcc) / 1000);
 }
+
+/** Wall-clock moment the block ends. Count-up and steady clocks have no cap. */
+export function capTimestamp(startAt: number, pausedAcc: number, c: ClockCfg): number | null {
+  if (c.mode === 'countup' || c.mode === 'steady') return null;
+  const ready = c.ready ?? 0;
+  const body = c.mode === 'tabata' || c.mode === 'interval' ? (c.rounds ?? 8) * ((c.work ?? 20) + (c.rest ?? 10)) : c.minutes * 60;
+  return startAt + pausedAcc + (ready + body) * 1000;
+}
+
+/** Score line stored with the log. For Time is a clock, AMRAP is rounds plus extra reps, EMOM is done and missed. */
+export function metconScore(c: ClockCfg, elapsed: number, rounds: number, extra = 0): string | null {
+  const ready = c.ready ?? 0;
+  const t = Math.max(0, elapsed - ready);
+  if (c.mode === 'fortime') {
+    const cap = c.minutes * 60;
+    if (t >= cap - 0.05) return extra > 0 ? `Cap ${fmtClock(cap)} + ${extra} reps` : `Cap ${fmtClock(cap)}`;
+    return rounds > 0 ? `${fmtClock(t)} · ${rounds} rounds` : fmtClock(t);
+  }
+  if (c.mode === 'amrap') {
+    const partial = extra > 0 ? ` + ${extra}` : '';
+    return `${rounds} round${rounds === 1 ? '' : 's'}${partial}`;
+  }
+  if (c.mode === 'emom') {
+    const w = c.window ?? 60;
+    const n = Math.max(1, Math.round((c.minutes * 60) / w));
+    const done = Math.min(n, Math.floor(t / w));
+    const missed = n - done;
+    return missed > 0 ? `${done}/${n} · ${missed} missed` : `${done}/${n}`;
+  }
+  return null;
+}
 /** Countdown display: the second you are in, so 2.2s left still reads 0:03. An exact minute stays exact. */
 export const fmtDown = (s: number) => fmtClock(s <= 0 ? 0 : Math.ceil(s - 1e-6));
 

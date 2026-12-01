@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { migrateProfile, migrateState, migrateToday } from './migrate';
-import { formatDist, haversine, paceText, styleReps, tally } from './plan';
+import { formatDist, haversine, loggedReps, paceText, styleReps, tally } from './plan';
 import type { Session } from './engine';
 
 describe('saved data migration', () => {
@@ -40,9 +40,15 @@ describe('workout math', () => {
     expect(styleReps(4, 12, 'reverse')).toEqual([12, 10, 8, 6]);
   });
   it('counts only logged working sets toward volume', () => {
-    const session = { blocks: [{ id: 'm', kind: 'main', exercises: [{ exerciseId: 'e', sets: 2, reps: [8, 8], dose: 'reps' }] }, { id: 'w', kind: 'warmup', exercises: [{ exerciseId: 'w', sets: 1, reps: [8], dose: 'reps' }] }] } as Session;
+    const session = { blocks: [
+      { id: 'm', kind: 'main', formatId: 'strength', exercises: [{ exerciseId: 'e', sets: 2, reps: [8, 8], dose: 'reps' }] },
+      { id: 'w', kind: 'warmup', formatId: 'flow', exercises: [{ exerciseId: 'w', sets: 1, reps: [8], dose: 'reps' }] },
+      { id: 'f', kind: 'finisher', formatId: 'amrap', exercises: [{ exerciseId: 'a', sets: 3, reps: [10], dose: 'reps' }] },
+    ] } as Session;
     const t = tally(session, { 'm:0:0': { reps: 8, weight: 50, logged: true }, 'm:0:1': { reps: 8, weight: 50, logged: false } });
-    expect(t).toEqual({ volume: 400, logged: 1, planned: 3 });
+    expect(t).toEqual({ volume: 400, logged: 1, planned: 2 });
+    expect(loggedReps(undefined)).toBeNull();
+    expect(loggedReps([8, 8])).toEqual([8, 8]);
   });
   it('turns a gps trace into distance and pace', () => {
     const meters = haversine({ lat: 33.45, lng: -112.07 }, { lat: 33.46, lng: -112.07 });

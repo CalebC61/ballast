@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { clockView, elapsedSeconds } from './clock';
+import { clockFor } from './blocks';
+import { capTimestamp, clockView, elapsedSeconds, metconScore } from './clock';
 
 describe('timers follow the usual functional-fitness conventions', () => {
   it('For Time counts up toward an optional cap, and a logged round changes the phase', () => {
@@ -101,6 +102,31 @@ describe('timers follow the usual functional-fitness conventions', () => {
     expect(elapsedSeconds(start, pausedAt + 80_000, pausedAt, 0)).toBe(125);
     const pausedAcc = 80_000;
     expect(elapsedSeconds(start, pausedAt + 80_000 + 10_000, null, pausedAcc)).toBe(135);
+  });
+
+  it('a for-time clock freezes on the cap, even if the screen wakes up later', () => {
+    const cfg = { mode: 'fortime' as const, minutes: 12 };
+    const start = 1_700_000_000_000;
+    const end = capTimestamp(start, 0, cfg);
+    expect(end).toBe(start + 12 * 60 * 1000);
+    expect(elapsedSeconds(start, end! + 90_000, end, 0)).toBe(12 * 60);
+    expect(capTimestamp(start, 0, { mode: 'steady', minutes: 30 })).toBeNull();
+  });
+
+  it('writes a score for For Time, AMRAP, and EMOM', () => {
+    expect(metconScore({ mode: 'fortime', minutes: 12 }, 61, 2)).toBe('1:01 · 2 rounds');
+    expect(metconScore({ mode: 'fortime', minutes: 12 }, 12 * 60, 4, 3)).toBe('Cap 12:00 + 3 reps');
+    expect(metconScore({ mode: 'amrap', minutes: 12 }, 100, 5, 2)).toBe('5 rounds + 2');
+    expect(metconScore({ mode: 'emom', minutes: 10, window: 60 }, 8 * 60, 0)).toBe('8/10 · 2 missed');
+    expect(metconScore({ mode: 'emom', minutes: 10, window: 60 }, 10 * 60, 0)).toBe('10/10');
+  });
+
+  it('builds Tabata and interval clocks from the planned minutes', () => {
+    expect(clockFor('tabata', 4)).toMatchObject({ work: 20, rest: 10, rounds: 8 });
+    expect(clockFor('tabata', 8).rounds).toBe(16);
+    expect(clockFor('intervals', 15).rounds).toBe(10);
+    expect(clockFor('intervals', 15).work).toBe(30);
+    expect(clockFor('intervals', 15).rest).toBe(60);
   });
 
   it('an optional get-ready countdown holds the block for ten seconds and ticks 3-2-1', () => {

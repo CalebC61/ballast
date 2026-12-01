@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../ctx';
-import { discardWorkout } from '../preview';
+import { discardInProgress, discardWorkout } from '../preview';
 
 /** Throw away an in-progress strength session or run. Nothing is written to history. */
 export function Discard({ label = 'Discard' }: { label?: string }) {
@@ -8,7 +8,8 @@ export function Discard({ label = 'Discard' }: { label?: string }) {
   const [open, setOpen] = useState(false);
   function confirm() {
     const cleared = discardWorkout(state);
-    if (today?.weekBefore) setWeek(today.weekBefore);
+    const next = discardInProgress(today, null);
+    if (next.week) setWeek(next.week);
     setToday(cleared.today);
     setRun(cleared.run);
     clock.clear();

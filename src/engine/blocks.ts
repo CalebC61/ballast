@@ -35,8 +35,16 @@ export function clockFor(formatId: string, minutes: number): ClockCfg {
   if (formatId === 'deathby' || formatId === 'emom') return { mode: 'emom', minutes, window: 60 };
   if (formatId === 'e2mom') return { mode: 'emom', minutes, window: 120 };
   if (formatId === 'amrap' || formatId === 'density') return { mode: 'amrap', minutes };
-  if (formatId === 'tabata') return { mode: 'tabata', minutes: Math.max(4, Math.min(minutes, 16)), work: 20, rest: 10, rounds: 8 };
-  if (formatId === 'intervals' || formatId === 'run_intervals' || formatId === 'ruck_intervals') return { mode: 'interval', minutes, work: 30, rest: 60, rounds: 6 };
+  if (formatId === 'tabata') {
+    const work = 20, rest = 10;
+    const rounds = Math.max(4, Math.min(32, Math.round((minutes * 60) / (work + rest))));
+    return { mode: 'tabata', minutes: Math.round(rounds * (work + rest) / 60 * 10) / 10, work, rest, rounds };
+  }
+  if (formatId === 'intervals' || formatId === 'run_intervals' || formatId === 'ruck_intervals') {
+    const work = 30, rest = 60;
+    const rounds = Math.max(3, Math.min(40, Math.round((minutes * 60) / (work + rest))));
+    return { mode: 'interval', minutes: Math.round(rounds * (work + rest) / 60 * 10) / 10, work, rest, rounds };
+  }
   if (formatId.startsWith('run_') || formatId.startsWith('ruck_')) return { mode: 'steady', minutes };
   return { mode: 'fortime', minutes };
 }

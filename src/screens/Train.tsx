@@ -3,7 +3,7 @@ import { useApp } from '../ctx';
 import { DATA, buildSession, exById, weekStart } from '../engine';
 import { Glyph, IconGear, Mark, Ring } from '../icons';
 import { countWork, muscleLine, readinessScore, sessionFromPicks } from '../plan';
-import { cardioKindOf, previewStrength } from '../preview';
+import { cardioKindOf, discardInProgress, previewStrength } from '../preview';
 import { readSettings } from '../settings';
 import { TIMING } from '../timing';
 import { today as todayDate } from '../today';
@@ -13,7 +13,7 @@ import { buildWeek, loggedDates, preferredTypesOf, regenerateRemaining, settings
 const DAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export function Train() {
-  const { profile, state, today, setToday, run, setRun, week, setWeek, go, route, toast } = useApp();
+  const { profile, state, today, setToday, run, setRun, week, setWeek, go, route, toast, clock } = useApp();
   const [genOpen, setGenOpen] = useState(false);
   const [feel, setFeel] = useState<'fresh' | 'normal' | 'beat'>('normal');
   const settings = readSettings(profile);
@@ -47,17 +47,25 @@ export function Train() {
   function busy() {
     return !!today?.startedAt || !!run;
   }
+  function dropLive() {
+    const next = discardInProgress(today, week);
+    if (next.week) setWeek(next.week);
+    setToday(null);
+    setRun(null);
+    clock.clear();
+  }
   function openCardio(kind: 'run' | 'jog' | 'ruck' | 'hiit') {
     if (run && run.kind === kind) { go({ name: 'cardio', kind }); return; }
     if (busy() && !confirm('Discard the workout in progress and look at this one? It will not be saved.')) return;
-    if (busy()) { setRun(null); setToday(null); }
+    if (busy()) dropLive();
     go({ name: 'cardio', kind });
   }
   function openSession(session: NonNullable<WeekDayPlan['session']>, plannedDate: string, plan?: NonNullable<WeekDayPlan['session']>, origin: 'plan' | 'custom' | 'built' = 'plan') {
     const same = !!today?.startedAt && today.session.date === plannedDate && today.session.dayName === session.dayName;
     if (same) { go({ name: 'active' }); return; }
     if (busy() && !confirm('Discard the workout in progress and look at this one? It will not be saved.')) return;
-    if (run) setRun(null);
+    if (busy()) dropLive();
+    else if (run) setRun(null);
     const dated = { ...session, date: plannedDate };
     const base = { ...(plan ?? session), date: plannedDate };
     const draft = previewStrength(dated);
@@ -116,7 +124,7 @@ export function Train() {
           const pat = anchor ? exById(DATA, anchor.exerciseId)?.pattern : d.type === 'ruck' ? 'carry' : 'locomotion';
           const work = d.session ? countWork(d.session) : null;
           return (
-            <button key={d.date} className="hero" disabled={d.rest}
+            <button key={d.date} className="hero" data-testid={`day-${d.date}`} data-type={d.type} disabled={d.rest}
               onPointerDown={e => { (e.currentTarget as HTMLButtonElement).dataset.x = String(e.clientX); (e.currentTarget as HTMLButtonElement).dataset.moved = ''; }}
               onPointerMove={e => {
                 const x = Number((e.currentTarget as HTMLButtonElement).dataset.x || e.clientX);

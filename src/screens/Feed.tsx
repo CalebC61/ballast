@@ -19,6 +19,7 @@ export function Feed() {
           l.distanceM ? formatDist(l.distanceM, profile.units) : '',
           l.kcal ? `${l.kcal} kcal` : '',
           l.volume ? `${l.volume.toLocaleString('en-US')} ${profile.units}` : '',
+          l.finisherScore ?? '',
         ].filter(Boolean);
         return (
           <article key={l.id} className="card">

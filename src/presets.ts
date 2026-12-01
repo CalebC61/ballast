@@ -1,4 +1,9 @@
-import { buildSession, type AppState, type Data, type Profile, type Readiness, type Session } from './engine';
+import { legCutFraction, LEG_PATTERNS } from './crosstalk';
+import { buildSession, exById, isEligible, type AppState, type Data, type Exercise, type Profile, type Readiness, type Session } from './engine';
+import { coachNote, settleSession } from './engine/coach';
+import { fitSession } from './engine/time';
+import { sessionFromPicks } from './plan';
+import { scaledSets } from './readiness';
 
 export const PRESETS = [
   { id: 'full', label: 'Full body', kind: 'full' as const, code: 'S' as const },
@@ -7,17 +12,101 @@ export const PRESETS = [
 
 export type PresetId = (typeof PRESETS)[number]['id'];
 
+const METCON = ['amrap', 'emom', 'fortime'] as const;
+
+function pick(d: Data, p: Profile, st: AppState, date: string, patterns: string[], readiness: Readiness, salt: number, used: Set<string>) {
+  const pool = d.exercises.filter(e => patterns.includes(e.pattern) && !used.has(e.id) && e.level <= Math.max(1, p.experience) && isEligible(e, p, st, date, readiness, []));
+  const ordered = [...pool].sort((a, b) => a.level - b.level || a.id.localeCompare(b.id));
+  if (!ordered.length) return undefined;
+  const chosen = ordered[Math.abs(salt) % ordered.length];
+  used.add(chosen.id);
+  return chosen;
+}
+
+function matchWarmup(d: Data, session: Session) {
+  const warm = session.blocks.find(b => b.kind === 'warmup');
+  if (!warm) return;
+  const have = new Set(warm.exercises.map(e => exById(d, e.exerciseId)?.pattern));
+  for (const it of session.items) {
+    const pat = exById(d, it.exerciseId)?.pattern;
+    if (!pat || have.has(pat)) continue;
+    const easy = d.exercises.find(e => e.pattern === pat && e.level <= 1 && !e.ballistic);
+    if (!easy) continue;
+    warm.exercises.push({ exerciseId: easy.id, name: easy.name, sets: 1, reps: [8], dose: easy.dose, cue: easy.cue });
+    have.add(pat);
+  }
+}
+
+/** Squat or hinge, a push, a pull, and a carry or core. Not a renamed copy of the week's strength day. */
+function fullBody(d: Data, p: Profile, st: AppState, date: string, minutes: number, readiness: Readiness, seed: number): Session {
+  const used = new Set<string>();
+  const lower = seed % 2 === 0 ? ['squat'] : ['hinge'];
+  const push = seed % 2 === 0 ? ['hpress'] : ['vpress'];
+  const trunk = seed % 2 === 0 ? ['carry'] : ['core'];
+  const chosen: Exercise[] = [];
+  for (const [patterns, salt] of [[lower, seed], [push, seed + 1], [['pull'], seed + 2], [trunk, seed + 3]] as [string[], number][]) {
+    const ex = pick(d, p, st, date, patterns, readiness, salt, used)
+      ?? pick(d, p, st, date, patterns[0] === 'squat' ? ['hinge'] : patterns[0] === 'hinge' ? ['squat'] : patterns[0] === 'hpress' ? ['vpress'] : patterns[0] === 'carry' ? ['core'] : ['carry', 'core', 'pull'], readiness, salt, used);
+    if (ex) chosen.push(ex);
+  }
+  const draft = sessionFromPicks(d, p, st, date, chosen.map(e => e.id), 'Full body');
+  draft.minutes = minutes;
+  draft.blockName = 'Full body';
+  draft.readiness = readiness;
+  const cut = legCutFraction(st, date);
+  if (cut > 0) {
+    for (const it of draft.items) {
+      const pat = exById(d, it.exerciseId)?.pattern ?? '';
+      if (!LEG_PATTERNS.includes(pat)) continue;
+      it.sets = Math.max(1, Math.round(it.sets * (1 - cut)));
+      it.reps = it.reps.slice(0, it.sets);
+      it.reasons = [...it.reasons, 'LEGS_EASY'];
+    }
+    draft.reasons = [...draft.reasons, 'LEGS_EASY'];
+  }
+  if (readiness === 'beat') {
+    for (const it of draft.items) {
+      it.sets = scaledSets(it.sets, 'beat');
+      it.reps = it.reps.slice(0, it.sets);
+      it.reasons = [...it.reasons, 'BEAT_UP'];
+    }
+    draft.reasons = [...draft.reasons, 'BEAT_UP'];
+    for (const b of draft.blocks) for (const ex of b.exercises) {
+      const item = draft.items.find(i => i.exerciseId === ex.exerciseId);
+      if (!item) continue;
+      ex.sets = item.sets;
+      ex.reps = item.reps.slice(0, item.sets);
+    }
+  }
+  matchWarmup(d, draft);
+  const fitted = fitSession(draft, minutes);
+  fitted.dayName = 'Full body';
+  fitted.blockName = 'Full body';
+  fitted.why = coachNote(fitted, st);
+  return fitted;
+}
+
+function conditioning(d: Data, p: Profile, st: AppState, date: string, minutes: number, readiness: Readiness, seed: number): Session {
+  const formatId = METCON[Math.abs(seed) % METCON.length];
+  const session = buildSession(d, p, st, { date, minutes, readiness, kind: 'wod', code: 'C', formatId, seed });
+  session.dayName = 'Conditioning';
+  session.blockName = 'Conditioning';
+  session.why = coachNote(session, st);
+  return session;
+}
+
 /** A preset is a finished session. The caller opens it. Nothing is logged and the week stays put until Start. */
 export function buildPreset(d: Data, p: Profile, st: AppState, o: { id: PresetId; date: string; minutes: number; readiness?: Readiness; seed?: number }): Session {
   const preset = PRESETS.find(x => x.id === o.id) ?? PRESETS[0];
-  const session = buildSession(d, p, st, {
-    date: o.date,
-    minutes: o.minutes,
-    readiness: o.readiness ?? 'normal',
-    kind: preset.kind,
-    code: preset.code,
-    seed: o.seed,
-  });
-  session.dayName = preset.label;
-  return session;
+  const readiness = o.readiness ?? 'normal';
+  const base = o.seed ?? 1;
+  const made = settleSession(seed => {
+    const n = base + seed;
+    return preset.id === 'conditioning'
+      ? conditioning(d, p, st, o.date, o.minutes, readiness, n)
+      : fullBody(d, p, st, o.date, o.minutes, readiness, n);
+  }, st);
+  if (!made) throw new Error('Could not build that preset');
+  made.dayName = preset.label;
+  return made;
 }

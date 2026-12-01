@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useApp } from '../ctx';
 import { DATA, adapt, type LogEntry, type Rating } from '../engine';
 import { IconBack, Mark } from '../icons';
-import { hms, kcalFor, resultsFrom, tally, xpFor } from '../plan';
+import { metconScore } from '../engine';
+import { hms, kcalFor, loggedReps, resultsFrom, tally, xpFor } from '../plan';
 import { applyOverallEffort, emptySaveNeedsConfirm } from '../track';
 import { newId, today as todayDate } from '../today';
 
@@ -30,7 +31,7 @@ export function Save() {
     const session = { ...today!.session, dayName: name.trim() || 'Workout', date, minutes: Math.max(1, Math.round(seconds / 60)) };
     const entry: LogEntry = {
       id, date, kind: 'session', session, results, title: session.dayName, volume: stats.volume, kcal, xp, seconds, sets: stats.logged,
-      finisherScore: today!.score || (today!.rounds ? `${today!.rounds} rounds` : undefined),
+      finisherScore: (clock.cfg ? metconScore(clock.cfg, clock.elapsed, clock.rounds, clock.extra) : null) || today!.score || (today!.rounds ? `${today!.rounds} rounds` : undefined),
     };
     const adapted = adapt(DATA, profile, state, session, results);
     const workouts = fav
@@ -117,7 +118,9 @@ export function Summary() {
       <div className="h3">Exercises</div>
       {(entry.session?.items ?? []).map(i => {
         const res = entry.results?.find(r => r.exerciseId === i.exerciseId);
-        return <div key={i.exerciseId} className="between" style={{ padding: '8px 0', borderTop: '1px solid #222' }}><b>{i.name}</b><span className="muted">{(res?.repsDone?.length ? res.repsDone : i.reps).join('-')}{i.load ? ` · ${i.load.weight}` : ''}</span></div>;
+        const reps = loggedReps(res?.repsDone);
+        if (!reps) return null;
+        return <div key={i.exerciseId} className="between" style={{ padding: '8px 0', borderTop: '1px solid #222' }}><b>{i.name}</b><span className="muted">{reps.join('-')}{i.load ? ` · ${i.load.weight}` : ''}</span></div>;
       })}
       {entry.finisherScore && <p className="note">Score {entry.finisherScore}</p>}
       <div className="dock">

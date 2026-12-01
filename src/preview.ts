@@ -48,7 +48,11 @@ export function startRun(kind: RunKind, now: number, plan: { minutes?: number; m
   };
 }
 
-/** Drop an accidental workout. History is the same object, with nothing added. */
+/** Drop an accidental workout. History is the same object, with nothing added. The week goes back to the snapshot taken at Start. */
 export function discardWorkout<T extends { log: unknown[] }>(state: T) {
   return { today: null as Today | null, run: null as ActiveRun | null, state };
+}
+
+export function discardInProgress(today: Today | null, week: WeekPlan | null) {
+  return { today: null as Today | null, run: null as ActiveRun | null, week: today?.weekBefore ?? week };
 }

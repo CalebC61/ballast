@@ -1,6 +1,6 @@
 import { cardioDose } from './crosstalk';
 import { DATA, addDays, buildSession, daysBetween, weekStart, type AppState, type Data, type Profile, type Session, type SessionCode } from './engine';
-import { legStreak, lowerHeavy } from './engine/coach';
+import { legStreak, lowerHeavy, settleSession } from './engine/coach';
 import { sessionMuscles } from './plan';
 import { scheduledDeload } from './engine/deload';
 import { goalOf, hardCap, templateKinds } from './engine/weekplan';
@@ -70,11 +70,11 @@ function dayType(p: Profile, kind: SessionCode, date: string) {
   return uiType(pick.id);
 }
 
-function daySession(d: Data, p: Profile, st: AppState, date: string, type: string, minutes: number, code?: SessionCode): Session | undefined {
+function daySession(d: Data, p: Profile, st: AppState, date: string, type: string, minutes: number, code: SessionCode | undefined, seed: number): Session | undefined {
   try {
-    if (type === 'strength' || code === 'S') return buildSession(d, p, st, { date, readiness: 'normal', minutes, kind: 'full', code: 'S' });
+    if (type === 'strength' || code === 'S') return buildSession(d, p, st, { date, readiness: 'normal', minutes, kind: 'full', code: 'S', seed });
     if ((CARDIO as readonly string[]).includes(type) || code === 'E' || code === 'L' || code === 'I' || code === 'R') return undefined;
-    const session = buildSession(d, p, st, { date, readiness: 'normal', minutes, kind: 'wod', formatId: type === 'racesim' ? 'racesim' : type, code: code === 'H' ? 'H' : 'C' });
+    const session = buildSession(d, p, st, { date, readiness: 'normal', minutes, kind: 'wod', formatId: type === 'racesim' ? 'racesim' : type, code: code === 'H' ? 'H' : 'C', seed });
     const name = d.formats.find(f => f.id === type)?.name;
     if (name) session.dayName = name;
     return session;
@@ -103,7 +103,7 @@ export function buildWeek(d: Data, p: Profile, state: AppState, anyDate: string)
     const type = dayType(p, kind, date);
     const cardio = kind === 'E' || kind === 'L' || kind === 'I' || kind === 'R' || (CARDIO as readonly string[]).includes(type);
     const dose = cardio ? cardioDose(cursor, date, type === 'ruck' || kind === 'L' ? 'ruck' : 'run', minutes, p.bags.find(b => b.weight > 0)?.weight ?? 0) : null;
-    const built = daySession(d, p, cursor, date, type, dose?.minutes ?? minutes, kind);
+    const built = settleSession(seed => daySession(d, p, cursor, date, type, dose?.minutes ?? minutes, kind, seed), cursor);
     const session = built ? fitToDuration(built, dose?.minutes ?? minutes) : undefined;
     if (session && deload) session.deload = true;
     if (session) cursor = withPlanned(cursor, date, session);
@@ -151,9 +151,14 @@ function trainingBefore(days: WeekDayPlan[], index: number) {
 /** Put the started workout on its day, then move only the later days that would pile the same work. Logged days stay put. */
 export function applyStartedWorkout(week: WeekPlan, session: Session, date: string, logged: Set<string>): WeekPlan {
   const days = week.days.map(d => ({ ...d }));
-  const i = days.findIndex(d => d.date === date);
+  let i = days.findIndex(d => d.date === date);
   if (i < 0) return week;
-  days[i] = { ...days[i], rest: false, type: 'custom', minutes: session.minutes, session, note: undefined };
+  if (logged.has(date)) {
+    const open = days.findIndex((d, idx) => idx > i && !logged.has(d.date));
+    if (open < 0) return week;
+    i = open;
+  }
+  days[i] = { ...days[i], rest: false, type: 'custom', minutes: session.minutes, session, note: days[i].date === date ? undefined : 'Week adjusted' };
   const flags = () => days.map(d => !d.rest && lowerHeavy(d.session));
   for (let j = i + 1; j < days.length; j++) {
     if (logged.has(days[j].date) || days[j].rest || !days[j].session) continue;
@@ -165,6 +170,12 @@ export function applyStartedWorkout(week: WeekPlan, session: Session, date: stri
     for (let k = j + 1; k < days.length; k++) {
       if (logged.has(days[k].date) || days[k].rest || !days[k].session) continue;
       if (clashes(days[i].session, days[k].session)) continue;
+      const trial = days.map(d => ({ ...d }));
+      const moved = trial[j];
+      const into = trial[k];
+      trial[j] = { ...into, date: moved.date };
+      trial[k] = { ...moved, date: into.date };
+      if (legStreak(trial.map(d => !d.rest && lowerHeavy(d.session))) >= 3) continue;
       const after = days[k + 1];
       if (after && !after.rest && after.session && daysBetween(days[k].date, after.date) <= 2 && clashes(days[j].session, after.session)) continue;
       swap = k;

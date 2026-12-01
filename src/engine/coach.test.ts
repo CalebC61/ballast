@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DATA, buildSession, exById, type AppState, type Profile, type Session } from './index';
-import { coachProblems, legStreak, metconCap } from './coach';
+import { coachNote, coachProblems, legStreak, metconCap, repairSession } from './coach';
+import { buildWeek, regenerateRemaining } from '../week';
 import { PRESETS, buildPreset } from '../presets';
 import { modelMinutes, withinDuration } from './time';
 
@@ -51,6 +52,29 @@ describe('a generated workout passes a coach check', () => {
 });
 
 describe('presets', () => {
+  it('names the work in the note instead of repeating one line', () => {
+    const first = buildSession(DATA, profile(), state(), { date: '2026-11-02', readiness: 'normal', minutes: 45 });
+    const second = buildSession(DATA, profile(), state(), { date: '2026-11-05', readiness: 'beat', minutes: 45 });
+    expect(first.why).not.toBe(second.why);
+    expect(first.items.some(i => first.why.includes(i.name))).toBe(true);
+    expect(second.why.toLowerCase()).toContain('beat');
+    const squat = coachNote({ ...first, items: [{ ...first.items[0], name: 'Front-Loaded Squat', reasons: [] }], reasons: [] });
+    const row = coachNote({ ...first, items: [{ ...first.items[0], name: 'Bent-Over Row', reasons: [] }], reasons: [], kind: 'full', code: 'S' });
+    expect(squat).not.toBe(row);
+  });
+
+  it('the week and a rebuild only keep sessions a coach would write', () => {
+    const week = buildWeek(DATA, profile(), state(), '2026-11-04');
+    for (const day of week.days) if (day.session) expect(coachProblems(day.session), day.date + ' ' + coachProblems(day.session).join()).toEqual([]);
+    const again = regenerateRemaining(week, DATA, profile(), state(), '2026-11-04');
+    for (const day of again.days) if (day.session) expect(coachProblems(day.session)).toEqual([]);
+    const dirty = buildSession(DATA, profile(), state(), { date: '2026-11-02', readiness: 'normal', minutes: 45 });
+    const fin = dirty.blocks.find(b => b.kind === 'finisher');
+    if (fin) fin.clock = { ...fin.clock, minutes: 50 };
+    expect(coachProblems(dirty)).toContain('long-metcon');
+    expect(coachProblems(repairSession(dirty))).not.toContain('long-metcon');
+  });
+
   it('each preset is a non-empty workout fitted to the default time', () => {
     for (const preset of PRESETS) {
       const session = buildPreset(DATA, profile(), state(), { id: preset.id, date: '2026-11-04', minutes: 45 });
@@ -61,6 +85,17 @@ describe('presets', () => {
       expect(coachProblems(session)).toEqual([]);
       for (const it of session.items) if (it.load) expect(it.load.weight).toBe(50);
     }
+    const full = buildPreset(DATA, profile(), state(), { id: 'full', date: '2026-11-04', minutes: 45, seed: 1 });
+    const pats = new Set(full.items.map(i => exById(DATA, i.exerciseId)?.pattern));
+    expect(pats.has('squat') || pats.has('hinge')).toBe(true);
+    expect(pats.has('hpress') || pats.has('vpress')).toBe(true);
+    expect(pats.has('pull')).toBe(true);
+    expect(pats.has('carry') || pats.has('core')).toBe(true);
+    const normal = buildSession(DATA, profile(), state(), { date: '2026-11-04', readiness: 'normal', minutes: 45, kind: 'full' });
+    expect(full.items.map(i => i.exerciseId).join()).not.toBe(normal.items.map(i => i.exerciseId).join());
+    const cond = buildPreset(DATA, profile(), state(), { id: 'conditioning', date: '2026-11-04', minutes: 45, seed: 1 });
+    expect(cond.blocks.some(b => b.kind === 'finisher' && ['amrap', 'emom', 'fortime'].includes(b.formatId))).toBe(true);
+    expect(cond.kind).toBe('wod');
   });
 
   it('shuffle changes which exercises show up', () => {

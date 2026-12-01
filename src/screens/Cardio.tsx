@@ -69,7 +69,7 @@ export function Cardio() {
       ruck: kind === 'ruck' ? (dose?.ruck || owned) : 0,
     }));
     if (dose?.softened) toast({ text: dose.note });
-    if (kind === 'hiit') clock.start({ ...clockFor('tabata', 4), ready: 10 }, 'Tabata');
+    if (kind === 'hiit') clock.start({ ...clockFor('tabata', dose?.minutes ?? readSettings(profile).sessionMinutes), ready: 10 }, 'Tabata');
   }
   function pause() {
     setRun(r => r && !r.pauseAt ? { ...r, pauseAt: Date.now() } : r);
@@ -135,8 +135,8 @@ export function Cardio() {
           )}
           {run.kind === 'hiit' && !clock.cfg && (
             <div className="chips">
-              <button onClick={() => clock.start({ ...clockFor('tabata', 4), ready: 10 }, 'Tabata')}>Tabata</button>
-              <button onClick={() => clock.start({ ...clockFor('emom', 10), ready: 10 }, 'EMOM')}>EMOM</button>
+              <button onClick={() => clock.start({ ...clockFor('tabata', run.aimMin ?? 8), ready: 10 }, 'Tabata')}>Tabata</button>
+              <button onClick={() => clock.start({ ...clockFor('emom', run.aimMin ?? 10), ready: 10 }, 'EMOM')}>EMOM</button>
               <button onClick={() => clock.start({ mode: 'interval', minutes: 10, work: 30, rest: 30, rounds: 10, ready: 10 }, '30/30')}>30/30</button>
             </div>
           )}
@@ -152,7 +152,7 @@ export function Cardio() {
           <div className="dock">
             <Discard />
             {run.pauseAt ? <button className="ghost" onClick={resume}>Resume</button> : <button className="ghost" onClick={pause}>Pause</button>}
-            <button className="primary" onClick={finish}>Finish</button>
+            <button className="primary" data-testid="finish-workout" onClick={finish}>Finish</button>
           </div>
         </>
       )}

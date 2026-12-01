@@ -38,19 +38,32 @@ export function lowerHeavy(session: { items?: SessionItem[]; blocks?: Session['b
   return lowerSets(session) >= 6;
 }
 
-/** One line a coach would say out loud. */
+function leadNames(session: Session) {
+  const names = session.items.map(i => i.name).filter(Boolean).slice(0, 2);
+  if (names.length) return names.join(' and ');
+  const fin = session.blocks.find(b => b.kind === 'finisher');
+  if (fin) return `${fin.formatName} ${Math.round(fin.clock?.minutes || 0)} min`;
+  return session.dayName || 'Today';
+}
+
+/** One line a coach would say out loud. It names this workout, not a stock sentence. */
 export function coachNote(session: Session, state?: AppState): string {
+  const lead = leadNames(session);
   const yesterday = state?.log.some(l => l.kind === 'session' && daysBetween(l.date, session.date) === 1 && lowerHeavy(l.session));
-  if (session.reasons.includes('LEGS_EASY') || yesterday) return "Lighter legs today after yesterday's squats.";
-  if (session.reasons.includes('BEAT_UP')) return 'Easier work today. You are beat up, so the heavy lifts wait.';
-  if (session.reasons.includes('FRESH')) return 'You are fresh, so the main work is a notch heavier.';
-  if (session.reasons.includes('DELOAD')) return 'Deload week. Same lifts, fewer sets, so next week can be heavy.';
-  if (session.reasons.includes('RETURN')) return 'First session back. Volume is down so you can move well.';
-  if (session.items.some(i => i.reasons.includes('REP_LADDER'))) return 'Strength day. The main lift picks up a rep from last time.';
-  if (session.kind === 'wod' || session.code === 'C' || session.code === 'I') return 'Engine day. The hard piece stays short so the moves stay sharp.';
-  if (session.code === 'E' || session.code === 'R') return 'Easy day. Keep it conversational so the hard days can be hard.';
-  if (session.blockName === 'Custom') return 'Your picks, in a coach order. Compounds first, then the rest.';
-  return 'Strength day. Push and pull stay apart, and the warm-up matches the main work.';
+  if (session.reasons.includes('LEGS_EASY') || yesterday) return `${lead}: lighter legs after yesterday's squats.`;
+  if (session.reasons.includes('BEAT_UP')) return `${lead}: easier today because you are beat up.`;
+  if (session.reasons.includes('FRESH')) return `${lead}: you are fresh, so this can be a notch heavier.`;
+  if (session.reasons.includes('DELOAD')) return `${lead}: deload week, same lifts and fewer sets.`;
+  if (session.reasons.includes('RETURN')) return `${lead}: first one back, so the volume is down.`;
+  if (session.items.some(i => i.reasons.includes('REP_LADDER'))) return `${lead}: the main lift picks up a rep from last time.`;
+  const fin = session.blocks.find(b => b.kind === 'finisher');
+  if (session.kind === 'wod' || session.code === 'C' || session.code === 'I') {
+    const mins = Math.round(fin?.clock?.minutes || session.minutes);
+    return fin ? `${lead}. ${fin.formatName} stays at ${mins} min so the reps stay sharp.` : `${lead}. The hard piece stays short.`;
+  }
+  if (session.code === 'E' || session.code === 'R') return `${lead}: easy pace, so the next hard day is fresh.`;
+  if (session.blockName === 'Custom' || session.blockName === 'Full body') return `${lead}. Compounds first, then the accessories.`;
+  return `${lead}. The warm-up matches that work, and push stays away from pull.`;
 }
 
 export function coachProblems(session: Session): string[] {
@@ -74,6 +87,77 @@ export function coachProblems(session: Session): string[] {
   if (mains.length && !mains.some(p => warm.has(p))) problems.push('cold-start');
   if (!session.why || session.why.length < 12) problems.push('no-note');
   return [...new Set(problems)];
+}
+
+function workSlots(session: Session) {
+  const slots: { block: Session['blocks'][number]; ei: number }[] = [];
+  for (const block of session.blocks) {
+    if (block.kind !== 'main' && block.kind !== 'finisher') continue;
+    block.exercises.forEach((_, ei) => slots.push({ block, ei }));
+  }
+  return slots;
+}
+
+function swapSlots(a: { block: Session['blocks'][number]; ei: number }, b: { block: Session['blocks'][number]; ei: number }) {
+  const left = a.block.exercises[a.ei];
+  a.block.exercises[a.ei] = b.block.exercises[b.ei];
+  b.block.exercises[b.ei] = left;
+}
+
+/** Pull a generated session back inside the coach rules. */
+export function repairSession(session: Session, state?: AppState): Session {
+  const s = structuredClone(session);
+  const hard = new Set(['amrap', 'emom', 'e2mom', 'fortime', 'chipper', 'deathby', 'density', 'ladder']);
+  for (const b of s.blocks) {
+    if (!hard.has(b.formatId) || b.clock.minutes <= metconCap(b.formatId)) continue;
+    b.clock = { ...b.clock, minutes: metconCap(b.formatId) };
+    if (s.finisher && b.kind === 'finisher') s.finisher.minutes = b.clock.minutes;
+  }
+  const slots = workSlots(s);
+  const seen: Record<string, number> = {};
+  for (const slot of slots) {
+    const pat = exById(DATA, slot.block.exercises[slot.ei]?.exerciseId)?.pattern ?? '';
+    seen[pat] = (seen[pat] ?? 0) + 1;
+    if (seen[pat] < 3) continue;
+    const later = slots.find(other => other !== slot && (exById(DATA, other.block.exercises[other.ei]?.exerciseId)?.pattern ?? '') !== pat);
+    if (later) swapSlots(slot, later);
+    else slot.block.exercises.splice(slot.ei, 1);
+  }
+  const again = workSlots(s);
+  for (let i = 1; i < again.length; i++) {
+    const prev = exById(DATA, again[i - 1].block.exercises[again[i - 1].ei]?.exerciseId);
+    const cur = exById(DATA, again[i].block.exercises[again[i].ei]?.exerciseId);
+    if (!taxesGrip(prev) || cur?.pattern !== 'carry') continue;
+    const later = again.findIndex((slot, k) => k > i && exById(DATA, slot.block.exercises[slot.ei]?.exerciseId)?.pattern !== 'carry');
+    if (later > i) swapSlots(again[i], again[later]);
+    else swapSlots(again[i - 1], again[i]);
+  }
+  const problems = coachProblems({ ...s, why: s.why || 'placeholder note for the check' });
+  if (problems.includes('cold-start')) {
+    const warm = s.blocks.find(b => b.kind === 'warmup');
+    const pat = workSlots(s).map(slot => exById(DATA, slot.block.exercises[slot.ei]?.exerciseId)?.pattern).find(p => p && PREP.has(p));
+    const easy = pat ? DATA.exercises.find(e => e.pattern === pat && e.level <= 1 && !e.ballistic) : undefined;
+    if (warm && easy) warm.exercises.unshift({ exerciseId: easy.id, name: easy.name, sets: 1, reps: [8], dose: easy.dose, cue: easy.cue });
+  }
+  s.why = coachNote(s, state);
+  return s;
+}
+
+/** Try a few seeds, then repair, so a generated day is not handed out with a coach problem. */
+export function settleSession(make: (seed: number) => Session | undefined, state?: AppState): Session | undefined {
+  let last: Session | undefined;
+  for (let seed = 0; seed < 8; seed++) {
+    const made = make(seed);
+    if (!made) return undefined;
+    last = made;
+    if (coachProblems(made).length === 0) return made;
+  }
+  let fixed = last!;
+  for (let i = 0; i < 4; i++) {
+    fixed = repairSession(fixed, state);
+    if (coachProblems(fixed).length === 0) return fixed;
+  }
+  return fixed;
 }
 
 /** Longest run of lower-body days. A coach does not program three in a row. */

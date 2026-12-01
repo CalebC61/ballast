@@ -1,0 +1,231 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const WHEN = new Date('2026-12-01T15:00:00Z');
+
+function profile() {
+  return {
+    units: 'lb', bodyweight: 185, bags: [{ id: 'a', name: 'Sandbag', weight: 50, handles: true, adjustable: false }],
+    kettlebells: [], experience: 2, programId: 'hybrid', startDate: '2026-10-01', daysPerWeek: 4, sessionMinutes: 45,
+    excluded: [], painAreas: [], unlockAdvanced: true, name: 'Caleb', notify: false,
+    trainingDays: [0, 1, 3, 4], preferredTypes: ['strength', 'emom', 'run'], goal: 'general', variety: 'strict',
+    restCompound: 120, restAccessory: 90,
+  };
+}
+
+async function boot(page: Page) {
+  await page.clock.install({ time: WHEN });
+  await page.addInitScript(saved => {
+    if (localStorage.getItem('ballast.profile')) return;
+    localStorage.setItem('ballast.profile', JSON.stringify(saved));
+    localStorage.setItem('ballast.state', JSON.stringify({ patterns: {}, paused: {}, weekSetAdj: 0, log: [], workouts: [], weightLog: [] }));
+  }, profile());
+  page.on('dialog', dialog => dialog.accept());
+  await page.goto('/');
+  const later = page.getByTestId('backup-later');
+  if (await later.isVisible().catch(() => false)) await later.click();
+  await expect(page.getByTestId('fab-add')).toBeVisible();
+}
+
+function clockSession(mode: string, formatId: string, minutes: number, extra: Record<string, number> = {}) {
+  return {
+    kind: 'wod', date: '2026-12-01', dayName: formatId, programId: 'hybrid', blockName: 'Clock', week: 1, deload: false,
+    readiness: 'normal', minutes, items: [], why: `${formatId} is the piece today.`, reasons: [],
+    blocks: [{
+      id: 'fin', kind: 'finisher', title: 'WOD', formatId, formatName: formatId, summary: 'Go.', howTo: ['Go.'],
+      clock: { mode, minutes, ...extra },
+      exercises: [{ exerciseId: 'bear_hug_squat', name: 'Bear Hug Squat', sets: 1, reps: [10], dose: 'reps', cue: '' }],
+    }],
+  };
+}
+
+async function openClock(page: Page, mode: string, formatId: string, minutes: number, extra: Record<string, number> = {}) {
+  await page.evaluate(session => {
+    const today = {
+      session, plan: session, results: {}, extraExclude: [], readiness: 'normal', minutes: session.minutes,
+      marks: {}, place: 'overview', origin: 'built',
+    };
+    localStorage.setItem('ballast.today', JSON.stringify(today));
+    location.assign('/?clock=' + session.blocks[0].clock.mode + '#overview');
+  }, clockSession(mode, formatId, minutes, extra));
+  await page.getByTestId('start-workout').click();
+  await page.getByRole('button', { name: 'Start timer' }).click();
+  await expect(page.getByTestId('clock')).toBeVisible();
+}
+
+test.beforeEach(async ({ page }) => {
+  await boot(page);
+});
+
+test('each train tile opens a preview, and only Start begins it', async ({ page }) => {
+  const tiles = page.locator('[data-testid^="day-"]:not([disabled])');
+  const count = await tiles.count();
+  expect(count).toBeGreaterThan(0);
+  for (let i = 0; i < count; i++) {
+    await page.goto('/#train');
+    await tiles.nth(i).click();
+    await expect(page.getByTestId('start-workout')).toBeVisible();
+    const before = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || 'null'));
+    expect(before?.startedAt ?? null).toBeNull();
+    const runBefore = await page.evaluate(() => localStorage.getItem('ballast.run'));
+    expect(runBefore).toBeNull();
+    await page.getByTestId('start-workout').click();
+    await expect(page.getByTestId('finish-workout')).toBeVisible();
+    const started = await page.evaluate(() => {
+      const today = JSON.parse(localStorage.getItem('ballast.today') || 'null');
+      const run = JSON.parse(localStorage.getItem('ballast.run') || 'null');
+      return Boolean(today?.startedAt || run?.startedAt);
+    });
+    expect(started).toBe(true);
+    await page.getByTestId('discard-workout').click();
+    await page.getByTestId('confirm-discard').click();
+    await expect(page.getByTestId('fab-add')).toBeVisible();
+  }
+});
+
+test('discard from the button and from opening another tile restores the week and clears the timer', async ({ page }) => {
+  await page.getByTestId('fab-add').click();
+  await page.getByRole('button', { name: 'Build', exact: true }).click();
+  await page.getByTestId('preset-conditioning').click();
+  await page.getByTestId('start-workout').click();
+  await page.getByRole('button', { name: 'Start timer' }).click();
+  const snapshot = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').weekBefore);
+  expect(snapshot?.days?.length).toBe(7);
+  await page.getByTestId('discard-workout').click();
+  await page.getByTestId('confirm-discard').click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('ballast.timer'))).toBeNull();
+  const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.week') || 'null'));
+  expect(restored.days.map((d: { type: string; note?: string }) => [d.type, d.note ?? ''])).toEqual(
+    snapshot.days.map((d: { type: string; note?: string }) => [d.type, d.note ?? '']),
+  );
+
+  await page.getByTestId('fab-add').click();
+  await page.getByRole('button', { name: 'Build', exact: true }).click();
+  await page.getByTestId('preset-full').click();
+  await page.getByTestId('start-workout').click();
+  const again = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').weekBefore);
+  await page.goto('/#train');
+  await page.locator('[data-testid^="day-"]:not([disabled])').first().click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('ballast.timer'))).toBeNull();
+  const week = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.week') || 'null'));
+  expect(week.days.map((d: { date: string; type: string }) => `${d.date}:${d.type}`)).toEqual(
+    again.days.map((d: { date: string; type: string }) => `${d.date}:${d.type}`),
+  );
+});
+
+test('strength set chips log a set and start rest', async ({ page }) => {
+  await page.locator('[data-type="strength"]').first().click();
+  await page.getByTestId('start-workout').click();
+  const chip = page.locator('.setchip').first();
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect(page.locator('[data-phase="REST"]')).toBeVisible();
+  await expect(chip).toHaveClass(/on/);
+});
+
+test('format clocks run on a fake clock and the score is what gets saved', async ({ page }) => {
+  const phases: Record<string, string> = { fortime: 'FOR TIME', amrap: 'AMRAP', emom: 'ROUND 1 of 10', tabata: 'WORK', interval: 'WORK' };
+  for (const [mode, formatId, minutes, extra] of [
+    ['fortime', 'fortime', 12, {}],
+    ['amrap', 'amrap', 12, {}],
+    ['emom', 'emom', 10, { window: 60 }],
+    ['tabata', 'tabata', 4, { work: 20, rest: 10, rounds: 8 }],
+    ['interval', 'intervals', 15, { work: 30, rest: 60, rounds: 10 }],
+  ] as const) {
+    await openClock(page, mode, formatId, minutes, extra);
+    await expect(page.getByTestId('clock')).toHaveAttribute('data-phase', 'GET READY');
+    await page.clock.fastForward(12_000);
+    await expect(page.getByTestId('clock')).toHaveAttribute('data-phase', phases[mode]);
+  }
+  await openClock(page, 'amrap', 'amrap', 12);
+  await page.clock.fastForward(12_000);
+  await page.getByRole('button', { name: '+1 round' }).click();
+  await page.getByTestId('finish-workout').click();
+  await expect(page.getByRole('heading', { name: 'Unfinished sets' })).toHaveCount(0);
+  await page.getByTestId('save-workout').click();
+  await page.getByTestId('save-workout').click();
+  await expect(page.getByText('1 round')).toBeVisible();
+  await expect(page.getByText('Bear Hug Squat')).toHaveCount(0);
+});
+
+test('presets generate, shuffle, and can be edited', async ({ page }) => {
+  await page.getByTestId('fab-add').click();
+  await page.getByRole('button', { name: 'Build', exact: true }).click();
+  await page.getByTestId('preset-full').click();
+  await expect(page.getByText("Coach's note")).toBeVisible();
+  await expect(page.getByTestId('start-workout')).toBeVisible();
+  const names = () => page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').session.items.map((i: { name: string }) => i.name).join('|'));
+  const first = await names();
+  expect(first.length).toBeGreaterThan(3);
+  await page.getByTestId('shuffle-workout').click();
+  await expect.poll(names).not.toBe(first);
+  const beforeRemove = await names();
+  await page.getByRole('button', { name: /Options for/ }).first().click();
+  await page.getByRole('button', { name: 'Remove exercise' }).click();
+  await expect.poll(names).not.toBe(beforeRemove);
+
+  await page.goto('/#build');
+  await page.getByTestId('preset-conditioning').click();
+  const kind = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').session.kind);
+  expect(kind).toBe('wod');
+  await expect(page.getByTestId('start-workout')).toBeVisible();
+});
+
+test('a custom leg day moves a later leg day and leaves a finished day alone', async ({ page }) => {
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.week') || 'null'));
+  const finished = before.days.find((d: { session?: { items: { exerciseId: string }[] } }) => d.session?.items?.length);
+  expect(finished?.session?.items?.[0]?.exerciseId).toBeTruthy();
+  await page.addInitScript(done => {
+    if (localStorage.getItem('ballast.e2e-leg')) return;
+    localStorage.setItem('ballast.e2e-leg', '1');
+    const state = JSON.parse(localStorage.getItem('ballast.state') || '{}');
+    state.log = [{ id: 'done', date: done.date, kind: 'session', session: done.session, results: [] }];
+    localStorage.setItem('ballast.state', JSON.stringify(state));
+    const week = JSON.parse(localStorage.getItem('ballast.week') || 'null');
+    const donor = week.days.find((d: { session?: unknown }) => d.session);
+    const leg = JSON.parse(JSON.stringify(donor.session));
+    leg.items = [{ slot: 'primary', exerciseId: 'front_loaded_squat', name: 'Front-Loaded Squat', ladder: 'squat', sets: 8, reps: [6, 6, 6, 6, 6, 6, 6, 6], dose: 'reps', reasons: [], anchor: true }];
+    const press = JSON.parse(JSON.stringify(donor.session));
+    press.items = [{ slot: 'primary', exerciseId: 'sandbag_floor_press', name: 'Sandbag Floor Press', ladder: 'hpress', sets: 4, reps: [8, 8, 8, 8], dose: 'reps', reasons: [], anchor: true }];
+    const thu = week.days[3];
+    thu.rest = false; thu.type = 'strength'; thu.session = leg; thu.session.date = thu.date; thu.note = undefined;
+    const fri = week.days[4];
+    fri.rest = false; fri.type = 'strength'; fri.session = press; fri.session.date = fri.date; fri.note = undefined;
+    localStorage.setItem('ballast.week', JSON.stringify(week));
+  }, finished);
+  await page.reload();
+  const later = page.getByTestId('backup-later');
+  if (await later.isVisible().catch(() => false)) await later.click();
+  await page.getByTestId('fab-add').click();
+  await page.getByRole('button', { name: 'Build', exact: true }).click();
+  await page.getByTestId('preset-full').click();
+  await page.evaluate(() => {
+    const today = JSON.parse(localStorage.getItem('ballast.today') || '{}');
+    const leg = { exerciseId: 'front_loaded_squat', name: 'Front-Loaded Squat', ladder: 'squat', sets: 8, reps: Array(8).fill(6), dose: 'reps', reasons: [], anchor: true, slot: 'primary' };
+    today.session.items[0] = { ...today.session.items[0], ...leg };
+    const main = today.session.blocks.find((b: { kind: string }) => b.kind === 'main');
+    if (main) main.exercises[0] = { ...main.exercises[0], ...leg, cue: '' };
+    localStorage.setItem('ballast.today', JSON.stringify(today));
+    location.reload();
+  });
+  const backup = page.getByTestId('backup-later');
+  if (await backup.isVisible().catch(() => false)) await backup.click();
+  await page.getByTestId('start-workout').click();
+  await expect.poll(async () => page.evaluate(() => {
+    const week = JSON.parse(localStorage.getItem('ballast.week') || 'null');
+    return week?.days?.some((d: { note?: string }) => d.note === 'Week adjusted');
+  })).toBe(true);
+  const week = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.week') || 'null'));
+  const kept = week.days.find((d: { date: string }) => d.date === finished.date);
+  expect(kept.session.items[0].exerciseId).toBe(finished.session.items[0].exerciseId);
+});
+
+test('the workout is still there after a reload', async ({ page }) => {
+  await page.locator('[data-type="strength"]').first().click();
+  await page.getByTestId('start-workout').click();
+  await page.locator('.setchip').first().click();
+  const started = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').startedAt);
+  await page.reload();
+  await expect(page.getByTestId('finish-workout')).toBeVisible();
+  const after = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').startedAt);
+  expect(after).toBe(started);
+});

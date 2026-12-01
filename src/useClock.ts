@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { chime } from './chime';
-import { clockView, elapsedSeconds, type ClockCfg } from './engine';
+import { capTimestamp, clockView, elapsedSeconds, type ClockCfg } from './engine';
 
-const KEY = 'ballast.timer';
+export const TIMER_KEY = 'ballast.timer';
 
 export interface ClockState {
   cfg: ClockCfg | null;
@@ -20,7 +20,7 @@ const EMPTY: ClockState = { cfg: null, label: '', startAt: null, pausedAt: null,
 function readSaved(): ClockState {
   try {
     if (typeof localStorage === 'undefined') return EMPTY;
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(TIMER_KEY);
     if (!raw) return EMPTY;
     const saved = JSON.parse(raw) as ClockState;
     if (!saved?.cfg?.mode) return EMPTY;
@@ -38,8 +38,8 @@ export function useClock(vibrate = true) {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, []);
   useEffect(() => {
     try {
-      if (!c.cfg) localStorage.removeItem(KEY);
-      else localStorage.setItem(KEY, JSON.stringify(c));
+      if (!c.cfg) localStorage.removeItem(TIMER_KEY);
+      else localStorage.setItem(TIMER_KEY, JSON.stringify(c));
     } catch { /* the in-memory clock still runs */ }
   }, [c]);
   const running = c.startAt !== null && c.pausedAt === null;
@@ -55,7 +55,11 @@ export function useClock(vibrate = true) {
       lastCue.current = view.cue;
       chime();
     } else if (!view.cue) lastCue.current = '';
-    if (view.done) setC(x => x.pausedAt ? x : { ...x, pausedAt: Date.now() });
+    if (view.done) setC(x => {
+      if (x.pausedAt || x.startAt == null || !x.cfg) return x;
+      const end = capTimestamp(x.startAt, x.pausedAcc, x.cfg);
+      return { ...x, pausedAt: end ?? Date.now() };
+    });
   });
   const lock = async () => { try { wake.current = await navigator.wakeLock?.request('screen'); } catch { /* optional */ } };
   return {

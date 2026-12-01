@@ -224,8 +224,9 @@ export function historyFor(state: AppState, exerciseId: string) {
   for (const l of state.log) {
     const item = l.session?.items.find(i => i.exerciseId === exerciseId);
     const res = l.results?.find(r => r.exerciseId === exerciseId);
-    if (!item && !res) continue;
-    rows.push({ date: l.date, weight: item?.load?.weight, reps: res?.repsDone?.length ? res.repsDone : (item?.reps ?? []), rating: res?.rating });
+    const reps = loggedReps(res?.repsDone);
+    if (!reps) continue;
+    rows.push({ date: l.date, weight: item?.load?.weight, reps, rating: res?.rating });
   }
   return rows.sort((a, b) => b.date.localeCompare(a.date));
 }
@@ -239,7 +240,7 @@ export function defaultMark(ex: BlockExercise, setIndex: number, dropWeight?: nu
 export function tally(session: Session, marks: Record<string, SetMark> = {}) {
   let volume = 0, logged = 0, planned = 0;
   for (const b of session.blocks) {
-    if (b.kind === 'cooldown') continue;
+    if (!showsSetChips(b)) continue;
     b.exercises.forEach((ex, ei) => {
       for (let i = 0; i < ex.sets; i++) {
         planned++;
@@ -252,6 +253,11 @@ export function tally(session: Session, marks: Record<string, SetMark> = {}) {
     });
   }
   return { volume: Math.round(volume), logged, planned };
+}
+
+/** Reps that were actually logged. Planned reps are not a result. */
+export function loggedReps(repsDone: number[] | undefined): number[] | null {
+  return repsDone?.length ? repsDone : null;
 }
 
 export function resultsFrom(session: Session, marks: Record<string, SetMark>, prev: Record<string, ItemResult>): ItemResult[] {
