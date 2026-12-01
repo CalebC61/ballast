@@ -414,9 +414,9 @@ export function Logging() {
       </div>
       <h1 style={{ fontSize: 28, margin: '12px 0 4px' }}>{ex.name}</h1>
       {pair && <p className="pairline" data-testid="pair-step">{block.exercises.map((_, n) => tag(n)).join(' → ')}</p>}
+      {lib && <DemoThumbs exercise={lib} />}
       <div className="pills">
         {editable && <button data-testid="rest-pill" onClick={() => setRestOpen(true)}>Rest {String(Math.floor(restSec / 60)).padStart(2, '0')}:{String(restSec % 60).padStart(2, '0')}</button>}
-        {lib && <DemoThumbs exercise={lib} />}
         <button data-testid="history-pill" onClick={() => setShowHist(v => !v)}>History</button>
       </div>
       {showHist && <div className="card hist" data-testid="history">{hist.length === 0 && <div className="muted">No history yet.</div>}{hist.slice(0, 4).map(h => <div key={h.date}><span>{h.date}</span><span>{h.weight ? `${h.weight} ${profile.units}` : ''} {h.reps.join('-')} {h.rating ?? ''}</span></div>)}</div>}

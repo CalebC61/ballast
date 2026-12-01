@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { migrateRun, migrateToday } from './migrate';
+import { youtubeIntentUrl, youtubeWatchUrl } from './demo';
 import { applyGpsFix, applyOverallEffort, countsAsTraining, demoQuery, demoUrl, emptySaveNeedsConfirm, restIsDue, runElapsed, STORAGE_FULL, writeState, writeStorage, type StorageLike } from './track';
 import type { Session } from './engine';
 
@@ -82,5 +83,8 @@ describe('storage and save', () => {
     expect(demoQuery({ name: 'Bear Crawl', equipment: 'bodyweight', usesBag: false })).toBe('bear crawl exercise');
     expect(demoUrl({ name: 'Sandbag Bear Hug Squat', equipment: 'sandbag' })).toBe('https://www.youtube.com/results?search_query=' + encodeURIComponent('sandbag bear hug squat exercise'));
     expect(demoUrl({ name: 'Sandbag Bear Hug Squat', videoUrl: 'https://example.com/v' })).toBe('https://example.com/v');
+    expect(youtubeWatchUrl('COk5Ytr6jDo')).toBe('https://www.youtube.com/watch?v=COk5Ytr6jDo');
+    expect(youtubeIntentUrl('COk5Ytr6jDo')).toContain('package=com.google.android.youtube');
+    expect(youtubeIntentUrl('COk5Ytr6jDo')).toContain(encodeURIComponent('https://www.youtube.com/watch?v=COk5Ytr6jDo'));
   });
 });

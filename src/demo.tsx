@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import demos from './data/demos.json';
 import { demoUrl } from './track';
 
@@ -17,34 +16,54 @@ export function youtubeClip(url: string | undefined, title: string): DemoClip | 
   if (!url) return;
   const id = url.match(/(?:youtu\.be\/|v=|embed\/)([\w-]{11})/)?.[1];
   if (!id) return;
-  return { id, title, url: `https://www.youtube.com/watch?v=${id}` };
+  return { id, title, url: youtubeWatchUrl(id) };
 }
 
 export function thumbUrl(id: string) {
   return `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
 }
 
-/** Thumbnails for one move. A YouTube search link stands in when none were found. */
+export function youtubeWatchUrl(id: string) {
+  return `https://www.youtube.com/watch?v=${id}`;
+}
+
+/** Android Chrome hands this to the YouTube app, and opens the watch page when that app is missing. */
+export function youtubeIntentUrl(id: string) {
+  const watch = youtubeWatchUrl(id);
+  return `intent://www.youtube.com/watch?v=${id}#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url=${encodeURIComponent(watch)};end`;
+}
+
+function onAndroid() {
+  return typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+}
+
+/** Thumbnails for one move. A tap leaves the app and opens that video on YouTube. */
 export function DemoThumbs({ exercise }: { exercise: { id?: string; name: string; videoUrl?: string; equipment?: string; usesBag?: boolean } }) {
   const clips = demoClips(exercise);
-  const [open, setOpen] = useState<string | null>(null);
   if (!clips.length) {
-    return <a className="pilllink" data-testid="video-fallback" href={demoUrl(exercise)} target="_blank" rel="noreferrer">Watch demo</a>;
+    return <a className="pilllink" data-testid="video-fallback" href={demoUrl(exercise)} target="_blank" rel="noopener noreferrer">Watch demo</a>;
   }
   return (
     <div className="demorow" data-testid="demo-thumbs">
       {clips.map(c => (
-        <button key={c.id} type="button" className="demothumb" data-testid="demo-thumb" onClick={() => setOpen(open === c.id ? null : c.id)}>
+        <a
+          key={c.id}
+          className="demothumb"
+          data-testid="demo-thumb"
+          href={youtubeWatchUrl(c.id)}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Open ${c.title || exercise.name} on YouTube`}
+          onClick={event => {
+            if (!onAndroid()) return;
+            event.preventDefault();
+            window.location.assign(youtubeIntentUrl(c.id));
+          }}
+        >
           <img src={thumbUrl(c.id)} alt="" />
           <span>{c.title || exercise.name}</span>
-        </button>
+        </a>
       ))}
-      {open && (
-        <div className="demoplay">
-          <iframe title={exercise.name} src={`https://www.youtube.com/embed/${open}`} allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowFullScreen />
-          <a href={`https://www.youtube.com/watch?v=${open}`} target="_blank" rel="noreferrer">Open on YouTube</a>
-        </div>
-      )}
     </div>
   );
 }

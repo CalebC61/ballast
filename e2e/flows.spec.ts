@@ -372,6 +372,31 @@ test('a program card opens its detail before the week changes', async ({ page })
   await expect(page.getByText('Your plan was updated')).toBeVisible();
 });
 
+test('tapping a demo thumbnail opens that YouTube video', async ({ page }) => {
+  await page.context().route('https://www.youtube.com/**', route => route.fulfill({
+    status: 200,
+    contentType: 'text/html',
+    body: '<!doctype html><title>YouTube</title>',
+  }));
+  await page.getByTestId('nav-library').click();
+  const thumb = page.getByTestId('demo-thumb').first();
+  await thumb.scrollIntoViewIfNeeded();
+  await expect(thumb).toBeVisible();
+  const href = await thumb.getAttribute('href');
+  expect(href).toMatch(/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/);
+  const covered = await thumb.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 24);
+    return !(hit === el || (hit && el.contains(hit)));
+  });
+  expect(covered).toBe(false);
+  const [popup] = await Promise.all([
+    page.waitForEvent('popup'),
+    thumb.click(),
+  ]);
+  await popup.waitForURL(href!);
+});
+
 test('the workout is still there after a reload', async ({ page }) => {
   await page.locator('[data-type="strength"]').first().click();
   await page.getByTestId('start-workout').click();
