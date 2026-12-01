@@ -145,7 +145,7 @@ describe('nothing hard-coded about the user', () => {
   it('seed data loads: ~100 exercises, ladders reference real exercises, 16 reasons, 18 formats', () => {
     expect(d.exercises.length).toBeGreaterThanOrEqual(100);
     for (const l of d.ladders) for (const id of l.rungs) expect(exById(d, id)).toBeTruthy();
-    expect(Object.keys(d.reasons).length).toBe(16); expect(d.formats.length).toBe(18);
+    expect(Object.keys(d.reasons).length).toBe(20); expect(d.formats.length).toBe(18);
   });
 });
 

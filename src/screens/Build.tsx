@@ -4,7 +4,7 @@ import { DATA, exById } from '../engine';
 import { BodyFig, Glyph, IconBack } from '../icons';
 import { MUSCLE_GROUPS, exercisesForGroups, musclesFor, orderExercises } from '../muscles';
 import { repLabel, sessionFromPicks } from '../plan';
-import { newId, today as todayDate } from '../today';
+import { blankToday, newId, today as todayDate } from '../today';
 
 export function Build() {
   const { profile, state, setState, setToday, week, setWeek, route, go, toast } = useApp();
@@ -40,7 +40,7 @@ export function Build() {
   function start() {
     if (!session) return;
     putOnDay();
-    setToday({ session, results: {}, extraExclude: [], readiness: 'normal', minutes: session.minutes, kind: 'full', marks: {} });
+    setToday(blankToday(session));
     go({ name: 'overview' });
   }
 

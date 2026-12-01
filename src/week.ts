@@ -1,7 +1,9 @@
-import { DATA, addDays, buildSession, weekStart, type AppState, type Data, type Profile, type Session } from './engine';
+import { cardioDose } from './crosstalk';
+import { addDays, buildSession, weekStart, type AppState, type Data, type Profile, type Session } from './engine';
+import { CARDIO, defaultTrainingDays, preferredTypesOf, settingsSignature, trainingDaysOf } from './settings';
 import { TIMING, fitToDuration } from './timing';
 
-export const CARDIO = ['run', 'jog', 'ruck'] as const;
+export { CARDIO, defaultTrainingDays, preferredTypesOf, trainingDaysOf };
 export const DEFAULT_TYPES = ['strength', 'emom', 'amrap', 'fortime', 'run', 'ruck'];
 
 export const TYPE_CHOICES: { id: string; label: string }[] = [
@@ -33,24 +35,8 @@ export interface WeekPlan {
   days: WeekDayPlan[];
 }
 
-export function defaultTrainingDays(n: number): number[] {
-  const map: Record<number, number[]> = { 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 3, 4], 6: [0, 1, 2, 3, 4, 5], 7: [0, 1, 2, 3, 4, 5, 6] };
-  return map[Math.min(7, Math.max(2, n))] ?? [0, 2, 4];
-}
-
-export function trainingDaysOf(p: Profile) {
-  const picked = (p.trainingDays ?? []).filter(d => d >= 0 && d <= 6);
-  return picked.length ? [...new Set(picked)].sort((a, b) => a - b) : defaultTrainingDays(p.daysPerWeek || 4);
-}
-
-export function preferredTypesOf(p: Profile) {
-  const known = new Set([...DATA.formats.map(f => f.id), ...CARDIO]);
-  const picked = (p.preferredTypes ?? []).filter(id => known.has(id));
-  return picked.length ? picked : [...DEFAULT_TYPES];
-}
-
 export function settingsKey(p: Profile) {
-  return `${p.programId}|${p.sessionMinutes}|${trainingDaysOf(p).join(',')}|${preferredTypesOf(p).join(',')}`;
+  return settingsSignature(p);
 }
 
 export function sessionLoadMinutes(s: Session) {
@@ -87,10 +73,12 @@ export function buildWeek(d: Data, p: Profile, state: AppState, anyDate: string)
     if (!train.has(i)) { days.push({ date, weekday: i, rest: true, type: 'rest', minutes: 0 }); continue; }
     const type = types[n % types.length];
     n++;
+    const cardio = (CARDIO as readonly string[]).includes(type);
+    const doseMin = cardio ? cardioDose(cursor, date, type === 'ruck' ? 'ruck' : type === 'jog' ? 'jog' : 'run', minutes).minutes : minutes;
     const built = daySession(d, p, cursor, date, type, minutes);
     const session = built ? fitToDuration(built, minutes) : undefined;
     if (session) cursor = withPlanned(cursor, date, session);
-    days.push({ date, weekday: i, rest: false, type, minutes: session?.minutes ?? minutes, session });
+    days.push({ date, weekday: i, rest: false, type, minutes: session?.minutes ?? doseMin, session });
   }
   return { weekStart: start, signature: settingsKey(p), days };
 }

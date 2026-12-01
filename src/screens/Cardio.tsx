@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { useApp } from '../ctx';
 import { clockFor, type LogEntry } from '../engine';
 import { IconBack } from '../icons';
+import { cardioDose } from '../crosstalk';
 import { formatDist, hms, kcalFor, loadChoices, paceText, xpFor } from '../plan';
+import { readSettings } from '../settings';
 import { runElapsed } from '../track';
 import { newId, today as todayDate, type RunKind } from '../today';
 import { useNow } from '../useNow';
@@ -10,7 +12,7 @@ import { useNow } from '../useNow';
 const LABEL: Record<RunKind, string> = { run: 'Run', jog: 'Jog', ruck: 'Ruck', hiit: 'Intervals' };
 
 export function Cardio() {
-  const { profile, setState, go, clock, toast, run, setRun } = useApp();
+  const { profile, state, setState, go, clock, toast, run, setRun } = useApp();
   const [more, setMore] = useState(false);
   const now = useNow(!!run && !run.pauseAt);
   const elapsed = run ? runElapsed(run, now) : 0;
@@ -21,8 +23,15 @@ export function Cardio() {
   })();
 
   function begin(kind: RunKind) {
-    const ruck = profile.bags.find(b => b.weight > 0)?.weight ?? 0;
-    setRun({ kind, startedAt: Date.now(), pausedAcc: 0, pauseAt: null, meters: 0, ruck, effort: 'moderate', manual: '' });
+    const owned = profile.bags.find(b => b.weight > 0)?.weight ?? 0;
+    const dose = kind === 'hiit' ? null : cardioDose(state, todayDate(), kind === 'ruck' ? 'ruck' : 'run', readSettings(profile).sessionMinutes, owned);
+    setRun({
+      kind, startedAt: Date.now(), pausedAcc: 0, pauseAt: null, meters: 0,
+      ruck: kind === 'ruck' && dose ? dose.ruck : owned,
+      effort: 'moderate', manual: '',
+      aimMin: dose?.minutes, aimM: dose?.distanceM,
+    });
+    if (dose?.softened) toast({ text: dose.note });
     if (kind === 'hiit') clock.start(clockFor('tabata', 4), 'Tabata');
   }
   function pause() {
@@ -66,6 +75,7 @@ export function Cardio() {
       )}
       {run && (
         <>
+          {run.aimMin ? <p className="note">Aim for about {run.aimMin} min{run.aimM ? ` · ${formatDist(run.aimM, profile.units)}` : ''}.</p> : null}
           <div className="stats">
             <div className="stat"><span>Time</span><b className="neon">{hms(run.kind === 'hiit' && clock.view ? clock.elapsed : elapsed)}</b></div>
             <div className="stat"><span>Distance</span><b>{formatDist(shown, profile.units)}</b></div>

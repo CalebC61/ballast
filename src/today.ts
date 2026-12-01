@@ -12,6 +12,8 @@ export interface ActiveRun {
   ruck: number;
   effort: 'low' | 'moderate' | 'hard';
   manual: string;
+  aimMin?: number;
+  aimM?: number;
 }
 
 export interface Today {
@@ -31,6 +33,10 @@ export interface Today {
   notes?: Record<string, string>;
   drops?: Record<string, true>;
   rounds?: number;
+  /** Screen to reopen after a reload or a killed tab. */
+  place?: 'overview' | 'active' | 'logging';
+  /** Unscaled session. Readiness and duration edits start from this, and only before Start. */
+  plan?: Session;
 }
 
 export const today = () => {
@@ -44,6 +50,13 @@ export const blankProfile = (): Profile => ({
   trainingDays: [0, 1, 3, 4], preferredTypes: ['strength', 'emom', 'amrap', 'fortime', 'run', 'ruck'],
 });
 export const emptyState = (): AppState => ({ patterns: {}, paused: {}, weekSetAdj: 0, log: [], workouts: [], weightLog: [] });
+
+export function blankToday(session: Session, readiness: Readiness = 'normal'): Today {
+  return {
+    session, plan: session, results: {}, extraExclude: [], readiness,
+    minutes: session.minutes, kind: session.kind, marks: {}, place: 'overview',
+  };
+}
 
 export function download(name: string, text: string, type = 'text/csv') {
   const a = document.createElement('a');

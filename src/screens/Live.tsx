@@ -6,6 +6,7 @@ import {
   defaultMark, findEx, firstWorkKey, historyFor, kcalFor, loadChoices, prescribe, recommendations, removeAt, replaceAt, setExerciseLoad, setKey, setSets, tally, weekday,
   type SetMark,
 } from '../plan';
+import { swipeCommit } from '../touch';
 import { demoUrl } from '../track';
 import { today as todayDate, type Today } from '../today';
 import { useNow } from '../useNow';
@@ -130,9 +131,9 @@ function SwipeRow({ kind, onOpen, onReplace, onDelete, children }: { kind?: stri
           setDx(next);
         }}
         onPointerUp={() => {
-          const x = dxRef.current;
-          if (x > 72) onReplace();
-          else if (x < -72) onDelete();
+          const action = swipeCommit(dxRef.current);
+          if (action === 'replace') onReplace();
+          else if (action === 'delete') onDelete();
           dxRef.current = 0;
           setDx(0);
           start.current = null;

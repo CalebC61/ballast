@@ -1,5 +1,6 @@
 import type { AppState, Data, ItemResult, Profile, Session } from './types';
-import { addDays, eli, exById, ownedLoads, withinCap } from './core';
+import { addDays, eli, exById, ownedEquipment, withinCap } from './core';
+import { progressWhenStrong } from '../progress';
 import { getProgram, programPosition, weekStart } from './program';
 
 /** Apply one finished session to the progression state (pure: returns new state). Appendix C rules. */
@@ -27,13 +28,23 @@ export function adapt(d: Data, p: Profile, st: AppState, s: Session, results: It
     } else if (cur.missStreak >= 2) {
       cur.rung = Math.max(0, cur.rung - 1); cur.missStreak = 0; cur.reps = target.map(() => lo);
     } else if (rating === 'easy') {
+      cur.tempo = false; cur.extraSets = 0;
       rungUp(cur);
     } else if (rating === 'right' && done.every(x => x >= hi)) {
-      // heavier owned bag within cap?
-      const heavier = ex.usesBag ? ownedLoads(p.bags, ex.needsHandles).find(l => l.weight > (item.load?.weight ?? 0) && withinCap(item.eli, eli(ex, l.weight, p.bodyweight, l.handles, d.factors), cap)) : undefined;
-      if (heavier) { cur.weight = heavier.weight; cur.lastEli = eli(ex, heavier.weight, p.bodyweight, heavier.handles, d.factors); cur.reps = target.map(() => lo); }
-      else if (item.anchor) { cur.pendingRungUp = true; cur.reps = [...target.map(x => x), lo]; } // anchors change rung only at block boundary: add a set meanwhile
-      else rungUp(cur);
+      const heavier = ex.usesBag ? ownedEquipment(p, ex.needsHandles).find(l => l.weight > (item.load?.weight ?? 0) + 0.01 && withinCap(item.eli, eli(ex, l.weight, p.bodyweight, l.handles, d.factors), cap)) : undefined;
+      const step = progressWhenStrong({
+        reps: target, lo, hi, tempo: !!cur.tempo, extraSets: cur.extraSets ?? 0,
+        rung: cur.rung, rungMax: lad.rungs.length - 1, anchor: !!item.anchor, heavier,
+      });
+      cur.reps = step.reps;
+      cur.tempo = step.tempo;
+      cur.extraSets = step.extraSets;
+      cur.rung = step.rung;
+      cur.pendingRungUp = step.pendingRungUp || undefined;
+      if (step.weight != null && heavier) {
+        cur.weight = step.weight;
+        cur.lastEli = eli(ex, heavier.weight, p.bodyweight, heavier.handles, d.factors);
+      }
     } else {
       // Hard or Right-below-top: rep ladder, one more rep on the lowest set (capped at top of range)
       const reps = [...target]; let iMin = 0; reps.forEach((x, i) => { if (x < reps[iMin]) iMin = i; });

@@ -18,7 +18,7 @@ export interface DayTemplate { name: string; slots: string[]; finisherFormats: s
 export interface Program { id: string; name: string; weeks: number; daysPerWeek: number; countBackFromEvent?: boolean; blocks: Block[]; dayTemplates: DayTemplate[]; default?: boolean }
 export interface Format { id: string; name: string; timer: 'rest' | 'countdown' | 'countup' | 'interval'; desc: string; rules: { banPatterns?: string[]; banOverhead?: boolean; requireNonBallistic?: boolean; technicalFirst?: boolean } }
 export interface Load { bagId: string; bagName: string; weight: number; handles: boolean }
-export interface PatternState { rung: number; reps: number[]; weight?: number; lastEli?: number; missStreak: number; pendingRungUp?: boolean; blockName?: string }
+export interface PatternState { rung: number; reps: number[]; weight?: number; lastEli?: number; missStreak: number; pendingRungUp?: boolean; blockName?: string; tempo?: boolean; extraSets?: number }
 export interface SessionItem {
   slot: string; exerciseId: string; name: string; ladder: string; load?: Load; eli?: number;
   sets: number; reps: number[]; dose: 'reps' | 'time' | 'distance'; amount?: number; reasons: string[]; anchor?: boolean;

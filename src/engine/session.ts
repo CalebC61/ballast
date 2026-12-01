@@ -1,6 +1,8 @@
 import type { AppState, Data, Exercise, Finisher, Profile, Readiness, Session, SessionItem, SessionKind } from './types';
 import { buildBlocks } from './blocks';
-import { addDays, daysBetween, eli, exById, hashSeed, rng, snapToBag } from './core';
+import { legCutFraction, LEG_PATTERNS } from '../crosstalk';
+import { intensityOf, scaledSets } from '../readiness';
+import { addDays, daysBetween, eli, exById, hashSeed, ownedEquipment, rng, snapToBag } from './core';
 import { getProgram, programPosition, weekStart } from './program';
 
 export interface BuildOpts { date: string; readiness: Readiness; minutes: number; swaps?: Record<string, string>; extraExclude?: string[]; kind?: SessionKind; formatId?: string }
@@ -8,7 +10,7 @@ export interface BuildOpts { date: string; readiness: Readiness; minutes: number
 export function isEligible(ex: Exercise, p: Profile, st: AppState, date: string, readiness: Readiness, exclude: string[]): boolean {
   if (p.excluded.includes(ex.id) || exclude.includes(ex.id)) return false;
   const until = st.paused[ex.id]; if (until && date < until) return false;
-  if (ex.usesBag && !p.bags.some(b => (!ex.needsHandles || b.handles) && (b.weight > 0 || (b.adjustable && (b.maxFill ?? 0) > 0)))) return false;
+  if (ex.usesBag && ownedEquipment(p, ex.needsHandles).length === 0) return false;
   if (readiness === 'beat' && ex.ballistic) return false;
   // Guardrail 5: advanced ballistic/overhead moves locked until unlocked or an easier rung of the same ladder is logged.
   if ((ex.ballistic || ex.overhead) && ex.level >= 3 && !p.unlockAdvanced) {
@@ -66,7 +68,7 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
         if (id !== lad.rungs[rung]) why.push('EXCLUDED');
         const w = weekly[pattern] ?? 0; const tgt = d.engine.weeklyHardSets[pattern];
         if (tgt && w < tgt[0] && !isAnchor) why.push('PAT_NEED');
-        let sets = Math.max(1, baseSets + (isAnchor ? 1 : 0));
+        let sets = Math.max(1, baseSets + (isAnchor ? 1 : 0) + (ps?.extraSets ?? 0));
         let reps = ps?.reps?.length ? [...ps.reps] : Array.from({ length: sets }, (_, i) => Math.max(lo, hi - 2 - i));
         if (ps?.reps?.length && ps.reps.length !== sets) reps = Array.from({ length: sets }, (_, i) => ps.reps[Math.min(i, ps.reps.length - 1)]);
         if (ps && ps.reps?.length && ps.reps[0] > lo) why.push('REP_LADDER');
@@ -75,11 +77,17 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
           const prev = ps?.lastEli;
           const maxEli = prev ? prev * (1 + cap / 100) : (ps?.weight ? eli(ex, ps.weight, p.bodyweight, true, d.factors) : Infinity);
           const target = prev ? maxEli : startEliMax(p);
-          const s = snapToBag(ex, Math.min(maxEli, target), p, d.factors);
+          const ceiling = Math.min(maxEli, target * intensityOf(o.readiness));
+          const s = snapToBag(ex, ceiling, p, d.factors);
           if (s) { load = s.load; e = s.eli; why.push(s.fits ? 'BAG_SNAP' : 'CAP_HOLD'); if (!s.fits) reps = reps.map(x => Math.max(lo - 2, x - 2)); }
         }
-        if (o.readiness === 'beat') { sets = Math.max(1, Math.round(sets * (1 - d.engine.beatUpVolumeCut / 100))); reps = reps.slice(0, sets); why.push('BEAT_UP'); }
+        if (o.readiness === 'beat') why.push('BEAT_UP');
+        if (o.readiness === 'fresh') why.push('FRESH');
+        if (ps?.tempo) why.push('TEMPO');
+        if (ps?.extraSets) why.push('DENSITY');
         if (returning) { sets = Math.max(1, Math.round(sets * d.engine.returnVolumePct / 100)); reps = reps.slice(0, sets); why.push('RETURN'); }
+        const cut = LEG_PATTERNS.includes(pattern) ? legCutFraction(st, o.date) : 0;
+        if (cut > 0) { sets = Math.max(1, Math.round(sets * (1 - cut))); reps = reps.slice(0, sets); why.push('LEGS_EASY'); }
         if (pos.block.deload) why.push('DELOAD');
         if (slot === 'power') why.push('POWER_FIRST');
         let amount: number | undefined;
@@ -122,10 +130,20 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
   for (const it of [...items].reverse()) { while (est() > o.minutes && !it.anchor && it.sets > 2) { it.sets--; it.reps = it.reps.slice(0, it.sets); shortened = true; } }
   for (const drop of ['pair2', 'core', 'carry', 'pair', 'power']) { while (est() > o.minutes) { const i = items.findIndex(x => x.slot === drop && !x.anchor); if (i < 0) break; items.splice(i, 1); shortened = true; } }
   while (est() > o.minutes) { const a = items.find(x => x.anchor); if (!a || a.sets <= 2) break; a.sets--; a.reps = a.reps.slice(0, a.sets); shortened = true; }
+  if (o.readiness !== 'normal') {
+    for (const it of items) {
+      const n = scaledSets(it.sets, o.readiness);
+      if (n === it.sets) continue;
+      const base = it.reps[it.reps.length - 1] ?? it.reps[0] ?? 8;
+      it.reps = Array.from({ length: n }, (_, i) => it.reps[i] ?? base);
+      it.sets = n;
+    }
+  }
   if (shortened) reasons.push('SHORTENED');
   if (pos.block.deload) reasons.push('DELOAD');
   if (returning) reasons.push('RETURN');
   if (o.readiness === 'beat') reasons.push('BEAT_UP');
+  if (o.readiness === 'fresh') reasons.push('FRESH');
   const anchor = items.find(i => i.anchor);
   const why = kind === 'wod' ? `${pos.block.name} block, week ${pos.week}: conditioning WOD. Warm up, then one ${d.formats.find(f => f.id === finisher?.formatId)?.name ?? ''} piece.` : `${pos.block.name} block, week ${pos.week}: ${tmpl.name}. ` + (anchor ? `${anchor.name} is your anchor${anchor.reasons.includes('REP_LADDER') ? ', one more rep than last time' : ''}. ` : '') +
     ([...new Set(reasons)].map(c => d.reasons[c]).filter(Boolean)[0] ?? `Leave ${pos.block.rir} in the tank on each set.`);

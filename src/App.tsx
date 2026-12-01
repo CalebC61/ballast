@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { AUTO_KEY, DAY_MS, buildBackup, readMeta, shouldPromptBackup, writeMeta } from './backup';
 import { chime } from './chime';
 import { AppProvider, useApp, type Toast } from './ctx';
 import type { AppState, Profile } from './engine';
@@ -18,7 +19,8 @@ import { Progress } from './screens/Progress';
 import { Train } from './screens/Train';
 import { storageFullEvent, usePersist } from './store';
 import { applyGpsFix, restIsDue, runElapsed, type GpsAnchor } from './track';
-import { blankProfile, emptyState, type ActiveRun, type Today } from './today';
+import { resumeLive } from './resume';
+import { blankProfile, download, emptyState, today as todayDate, type ActiveRun, type Today } from './today';
 import type { WeekPlan } from './week';
 import { useClock } from './useClock';
 import { useNow } from './useNow';
@@ -48,6 +50,20 @@ export default function App() {
     window.addEventListener(storageFullEvent, onFull);
     return () => window.removeEventListener(storageFullEvent, onFull);
   }, []);
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (resumed.current) return;
+    resumed.current = true;
+    if (!today?.startedAt) return;
+    const h = location.hash.replace(/^#\/?/, '');
+    if (h && h !== 'train') return;
+    const place = resumeLive(today, Date.now()).place;
+    location.hash = toHash(place === 'logging' ? { name: 'logging' } : place === 'overview' ? { name: 'overview' } : { name: 'active' });
+  }, [today]);
+  useEffect(() => {
+    if (!profile) return;
+    try { localStorage.setItem(AUTO_KEY, JSON.stringify(buildBackup(profile, state, today, week, run))); } catch { /* manual backup is the copy that survives a full browser wipe */ }
+  }, [profile, state, today, week, run]);
   useEffect(() => {
     const want = !!today?.startedAt || (!!run && !run.pauseAt);
     if (!want) return;
@@ -63,6 +79,9 @@ export default function App() {
   }, [today?.startedAt, run?.startedAt, run?.pauseAt]);
 
   const go = (s: Screen) => {
+    if (s.name === 'active' || s.name === 'logging' || s.name === 'overview') {
+      setToday(t => t ? { ...t, place: s.name } : t);
+    }
     const h = toHash(s);
     if (location.hash === h) setRoute(s);
     else location.hash = h;
@@ -101,6 +120,7 @@ export default function App() {
           {route.name === 'exercise' && <ExerciseDetail />}
           {route.name === 'manual' && <Build />}
         </div>
+        <BackupPrompt />
         <RestWatcher />
         {toast && (
           <div className="toast" role="status">
@@ -119,6 +139,40 @@ export default function App() {
         )}
       </div>
     </AppProvider>
+  );
+}
+
+function BackupPrompt() {
+  const { profile, state, today, week, run, toast } = useApp();
+  const [open, setOpen] = useState(() => {
+    const meta = readMeta();
+    const now = Date.now();
+    return shouldPromptBackup(meta.lastBackupAt, now, state.log.length > 0) && !(meta.snoozeUntil && now < meta.snoozeUntil);
+  });
+  if (!open) return null;
+  function later() {
+    writeMeta({ ...readMeta(), snoozeUntil: Date.now() + DAY_MS });
+    setOpen(false);
+  }
+  function save() {
+    const file = { ...buildBackup(profile, state, today, week, run), state };
+    download(`ballast-backup-${todayDate()}.json`, JSON.stringify(file), 'application/json');
+    writeMeta({ lastBackupAt: Date.now() });
+    setOpen(false);
+    toast({ text: 'Backup saved. Keep that file somewhere else.' });
+  }
+  return (
+    <>
+      <button className="backdrop" aria-label="Close" onClick={later} />
+      <div className="modal" role="dialog">
+        <h2>Back up Ballast</h2>
+        <p className="note">Your training lives on this phone. Clearing browser data deletes it. Save a backup file about once a week.</p>
+        <div className="actions">
+          <button className="ghost" data-testid="backup-later" onClick={later}>Later</button>
+          <button className="primary" onClick={save}>Back up now</button>
+        </div>
+      </div>
+    </>
   );
 }
 

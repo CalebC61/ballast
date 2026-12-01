@@ -4,7 +4,7 @@ import { DATA, exById } from '../engine';
 import { Glyph, IconBack, IconHeart, IconSearch } from '../icons';
 import { historyFor, sessionFromPicks } from '../plan';
 import { demoUrl } from '../track';
-import { today as todayDate } from '../today';
+import { blankToday, today as todayDate } from '../today';
 import { Sheet } from '../ui';
 
 export function Library() {
@@ -51,7 +51,7 @@ export function Library() {
           {(state.workouts ?? []).filter(w => !query || w.name.toLowerCase().includes(query)).map(w => (
             <button key={w.id} className="alt" onClick={() => {
               const session = sessionFromPicks(DATA, profile, state, todayDate(), w.exerciseIds, w.name);
-              setToday({ session, results: {}, extraExclude: [], readiness: 'normal', minutes: session.minutes, kind: 'full', marks: {} });
+              setToday(blankToday(session));
               go({ name: 'overview' });
             }}>
               <div><b>{w.name}</b><div className="small muted">{w.exerciseIds.length} exercises</div></div>
@@ -128,7 +128,7 @@ export function ExerciseDetail() {
       )}
       <button className="primary" onClick={() => {
         const session = sessionFromPicks(DATA, profile, state, todayDate(), [e.id], e.name);
-        setToday({ session, results: {}, extraExclude: [], readiness: 'normal', minutes: session.minutes, kind: 'full', marks: {} });
+        setToday(blankToday(session));
         go({ name: 'overview' });
       }}>Add to a workout</button>
     </div>

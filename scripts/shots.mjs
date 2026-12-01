@@ -73,6 +73,9 @@ await page.evaluate(() => {
   localStorage.setItem('ballast.state', JSON.stringify(state));
 });
 await page.reload({ waitUntil: 'networkidle0' });
+await new Promise(r => setTimeout(r, 500));
+const later = await page.$('[data-testid="backup-later"]');
+if (later) { await later.click(); await new Promise(r => setTimeout(r, 300)); }
 await shot('02-train');
 
 await clickSel('[data-testid="fab-add"]');

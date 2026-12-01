@@ -109,6 +109,13 @@ function grow(session: Session, target: number) {
   return false;
 }
 
+/** Duration changes apply only before Start. A started session is returned untouched. */
+export function reshapeDuration(session: Session, minutes: number, startedAt?: number): Session {
+  if (startedAt) return session;
+  const target = TIMING.durationOptions.includes(minutes) ? minutes : session.minutes;
+  return fitToDuration(session, target);
+}
+
 /** Add or drop sets, rounds and moves until the estimate sits within the tolerance of `target` minutes. */
 export function fitToDuration(session: Session, target: number): Session {
   const s = structuredClone(session);

@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useApp } from '../ctx';
-import { DATA, exById, type Session } from '../engine';
+import { DATA, exById, type Readiness, type Session } from '../engine';
 import { BodyFig, Glyph, IconBack, IconDots, IconUp } from '../icons';
 import {
   addExercise, applyStyle, countWork, freshIds, heavySingle, moveRow, muscleZone, removeAt, repLabel,
   sessionMuscles, setRepTarget, setSets, supersetWithNeighbor, type RepStyle,
 } from '../plan';
+import { scaleSession } from '../readiness';
 import { Sheet } from '../ui';
-import { estimateMinutes } from '../timing';
+import { TIMING, estimateMinutes, reshapeDuration } from '../timing';
 
 function firstMain(session: Session) {
   const bi = session.blocks.findIndex(b => b.kind === 'main' && b.exercises.length);
@@ -32,6 +33,18 @@ export function Overview() {
   const picked = menu ? session.blocks[menu.bi]?.exercises[menu.ei] : undefined;
 
   const edit = (next: Session) => setToday(t => t ? { ...t, session: next } : t);
+  const started = !!today?.startedAt;
+  const feel = today?.readiness ?? session.readiness;
+  const minutes = today?.minutes ?? session.minutes;
+  const chosen = TIMING.durationOptions.reduce((best, m) => Math.abs(m - minutes) < Math.abs(best - minutes) ? m : best, TIMING.durationOptions[0]);
+
+  function tune(nextFeel: Readiness, nextMinutes: number) {
+    if (!today || today.startedAt) return;
+    const base = today.plan ?? today.session;
+    const shaped = reshapeDuration(base, nextMinutes, undefined);
+    const scaled = nextFeel === 'normal' ? shaped : scaleSession(shaped, nextFeel, profile);
+    setToday({ ...today, plan: base, readiness: nextFeel, minutes: shaped.minutes, session: scaled });
+  }
 
   return (
     <div>
@@ -41,6 +54,22 @@ export function Overview() {
       </div>
       {fresh.size > 0 && <div className="pill new" style={{ margin: '8px 0' }}>{fresh.size} new {fresh.size === 1 ? 'exercise' : 'exercises'}</div>}
       <p className="note">{session.why}</p>
+      {started ? (
+        <p className="small muted">Duration stays as it was when you started.</p>
+      ) : (
+        <>
+          <div className="field">How do you feel?
+            <div className="seg" data-testid="readiness">{(['fresh', 'normal', 'beat'] as const).map(f => (
+              <button key={f} type="button" className={feel === f ? 'on' : ''} onClick={() => tune(f, chosen)}>{f === 'beat' ? 'Beat up' : f[0].toUpperCase() + f.slice(1)}</button>
+            ))}</div>
+          </div>
+          <div className="field">Duration
+            <div className="seg">{TIMING.durationOptions.map(m => (
+              <button key={m} type="button" className={m === chosen ? 'on' : ''} onClick={() => tune(feel, m)}>{m} min</button>
+            ))}</div>
+          </div>
+        </>
+      )}
       <div className="h3">Target muscles</div>
       <div className="muscles">
         {muscles.map(m => (
@@ -92,7 +121,7 @@ export function Overview() {
               <Glyph pattern={pat} size={48} />
               <div className="mid" onClick={() => { setMenu(r); setPanel('root'); }} role="button">
                 <b>{ex.name}</b>
-                <div className="small muted">{repLabel(ex)}{ex.load ? ` · ${ex.load.weight} ${profile.units}` : ''} {rising && <IconUp />}</div>
+                <div className="small muted">{repLabel(ex)}{ex.load ? ` · ${ex.load.weight} ${profile.units}` : ''}{item?.reasons.includes('TEMPO') ? ' · slow' : ''}{item?.reasons.includes('LEGS_EASY') ? ' · easier' : ''} {rising && <IconUp />}</div>
               </div>
               {block.exercises.length > 1 && block.kind !== 'warmup' && <span className="pill ss">Superset</span>}
               {block.kind === 'warmup' && <span className="pill">Warm-up</span>}

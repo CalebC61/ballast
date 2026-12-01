@@ -71,5 +71,7 @@ export function migrateRun(raw: unknown): ActiveRun | null {
   return {
     kind: r.kind, startedAt: r.startedAt, pausedAcc: r.pausedAcc ?? 0, pauseAt: r.pauseAt ?? null,
     meters: r.meters ?? 0, ruck: r.ruck ?? 0, effort: r.effort === 'low' || r.effort === 'hard' ? r.effort : 'moderate', manual: r.manual ?? '',
+    aimMin: typeof r.aimMin === 'number' ? r.aimMin : undefined,
+    aimM: typeof r.aimM === 'number' ? r.aimM : undefined,
   };
 }

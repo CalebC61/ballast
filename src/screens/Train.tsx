@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../ctx';
 import { DATA, buildSession, clockFor, exById, weekStart } from '../engine';
 import { Glyph, IconGear, Mark, Ring } from '../icons';
+import { cardioDose } from '../crosstalk';
 import { countWork, muscleLine, readinessScore, sessionFromPicks } from '../plan';
-import { today as todayDate, type RunKind } from '../today';
+import { readSettings } from '../settings';
+import { TIMING } from '../timing';
+import { blankToday, today as todayDate, type RunKind } from '../today';
 import { Sheet } from '../ui';
 import { buildWeek, loggedDates, preferredTypesOf, regenerateRemaining, settingsKey, typeLabel, type WeekDayPlan } from '../week';
 
@@ -13,7 +16,8 @@ export function Train() {
   const { profile, state, today, setToday, run, setRun, week, setWeek, go, route, clock, toast } = useApp();
   const [genOpen, setGenOpen] = useState(false);
   const [feel, setFeel] = useState<'fresh' | 'normal' | 'beat'>('normal');
-  const [mins, setMins] = useState(profile.sessionMinutes);
+  const settings = readSettings(profile);
+  const [mins, setMins] = useState(settings.sessionMinutes);
   const [kind, setKind] = useState<'full' | 'wod'>('full');
   const date = todayDate();
   const scroller = useRef<HTMLDivElement>(null);
@@ -42,15 +46,26 @@ export function Train() {
   }
   function begin(kind: RunKind) {
     if (run) { go({ name: 'cardio' }); return; }
-    const ruck = profile.bags.find(b => b.weight > 0)?.weight ?? 0;
-    setRun({ kind, startedAt: Date.now(), pausedAcc: 0, pauseAt: null, meters: 0, ruck, effort: 'moderate', manual: '' });
+    const owned = profile.bags.find(b => b.weight > 0)?.weight ?? 0;
+    const dose = kind === 'hiit' ? null : cardioDose(state, date, kind === 'ruck' ? 'ruck' : kind === 'jog' ? 'jog' : 'run', settings.sessionMinutes, owned);
+    setRun({
+      kind, startedAt: Date.now(), pausedAcc: 0, pauseAt: null, meters: 0,
+      ruck: kind === 'ruck' && dose ? dose.ruck : owned,
+      effort: 'moderate', manual: '',
+      aimMin: dose?.minutes, aimM: dose?.distanceM,
+    });
+    if (dose?.softened) toast({ text: dose.note });
     if (kind === 'hiit') clock.start(clockFor('tabata', 4), 'Tabata');
     go({ name: 'cardio' });
   }
-  function openSession(session: NonNullable<WeekDayPlan['session']>, plannedDate: string) {
+  function openSession(session: NonNullable<WeekDayPlan['session']>, plannedDate: string, plan?: NonNullable<WeekDayPlan['session']>) {
     const same = !!today?.startedAt && today.session.date === plannedDate && today.session.dayName === session.dayName;
     if (today?.startedAt && !same && !confirm('Replace the workout already in progress?')) return;
-    if (!same) setToday({ session: { ...session, date: plannedDate }, results: {}, extraExclude: [], readiness: 'normal', minutes: session.minutes, kind: session.kind, marks: {} });
+    if (!same) {
+      const dated = { ...session, date: plannedDate };
+      const base = { ...(plan ?? session), date: plannedDate };
+      setToday({ ...blankToday(dated, dated.readiness), plan: base });
+    }
     go(same ? { name: 'active' } : { name: 'overview' });
   }
   function openDay(d: WeekDayPlan) {
@@ -63,9 +78,9 @@ export function Train() {
     if (doneSet.has(d.date) || !week) return;
     const types = preferredTypesOf(profile);
     const next = types[(types.indexOf(d.type) + 1 + types.length) % types.length];
-    const session = next === 'run' || next === 'jog' || next === 'ruck' ? undefined : buildSession(DATA, profile, state, { date: d.date, readiness: 'normal', minutes: profile.sessionMinutes, kind: next === 'strength' ? 'full' : 'wod', formatId: next === 'strength' ? undefined : next });
+    const session = next === 'run' || next === 'jog' || next === 'ruck' ? undefined : buildSession(DATA, profile, state, { date: d.date, readiness: 'normal', minutes: settings.sessionMinutes, kind: next === 'strength' ? 'full' : 'wod', formatId: next === 'strength' ? undefined : next });
     if (session && next !== 'strength') { const label = typeLabel(next); session.dayName = label; }
-    setWeek({ ...week, days: week.days.map(x => x.date === d.date ? { ...x, type: next, session, minutes: profile.sessionMinutes } : x) });
+    setWeek({ ...week, days: week.days.map(x => x.date === d.date ? { ...x, type: next, session, minutes: session?.minutes ?? settings.sessionMinutes } : x) });
     toast({ text: `Switched to ${typeLabel(next)}` });
   }
 
@@ -132,7 +147,7 @@ export function Train() {
       )}
       {day?.rest && <button className="primary" style={{ marginTop: 12 }} onClick={() => {
         try {
-          const session = buildSession(DATA, profile, state, { date: day.date, readiness: 'normal', minutes: profile.sessionMinutes, kind: 'full' });
+          const session = buildSession(DATA, profile, state, { date: day.date, readiness: 'normal', minutes: settings.sessionMinutes, kind: 'full' });
           if (week) setWeek({ ...week, days: week.days.map(x => x.date === day.date ? { ...x, rest: false, type: 'strength', minutes: session.minutes, session } : x) });
           openSession(session, day.date);
         } catch { toast({ text: 'Add a body weight and a bag in Profile first.' }); }
@@ -153,12 +168,16 @@ export function Train() {
               <div className="field">How do you feel?
                 <div className="seg">{(['fresh', 'normal', 'beat'] as const).map(f => <button key={f} className={feel === f ? 'on' : ''} onClick={() => setFeel(f)}>{f === 'beat' ? 'Beat up' : f[0].toUpperCase() + f.slice(1)}</button>)}</div>
               </div>
-              <div className="field">Minutes<input type="number" value={mins} onChange={e => setMins(+e.target.value)} /></div>
+              <div className="field">Duration
+                <div className="seg">{TIMING.durationOptions.map(m => <button key={m} type="button" className={mins === m ? 'on' : ''} onClick={() => setMins(m)}>{m} min</button>)}</div>
+              </div>
               <div className="seg">{(['full', 'wod'] as const).map(k => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k === 'full' ? 'Full session' : 'Conditioning'}</button>)}</div>
               <button className="primary" style={{ marginTop: 12 }} onClick={() => {
                 try {
-                  const session = buildSession(DATA, profile, state, { date: day?.date ?? date, readiness: feel, minutes: Math.max(15, mins || profile.sessionMinutes), kind });
-                  openSession(session, day?.date ?? date);
+                  const when = day?.date ?? date;
+                  const session = buildSession(DATA, profile, state, { date: when, readiness: feel, minutes: mins, kind });
+                  const plan = feel === 'normal' ? session : buildSession(DATA, profile, state, { date: when, readiness: 'normal', minutes: mins, kind });
+                  openSession(session, when, plan);
                 } catch { toast({ text: 'Add a body weight and a bag in Profile first.' }); }
               }}>Build workout</button>
             </div>

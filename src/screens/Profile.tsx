@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { AUTO_KEY, buildBackup, parseBackup, readMeta, writeMeta } from '../backup';
 import { useApp } from '../ctx';
 import { DATA, type Bag, type LogEntry, type Profile, type Session, type SessionItem } from '../engine';
 import { IconBack, Mark } from '../icons';
-import { migrateProfile, migrateState } from '../migrate';
 import { csvEscape, levelFromXp, totalXp, trainedDays } from '../plan';
+import { writeSettings } from '../settings';
 import { TIMING } from '../timing';
 import { TYPE_CHOICES, defaultTrainingDays, preferredTypesOf, regenerateRemaining, settingsKey, trainingDaysOf } from '../week';
 import { blankProfile, download, newId, today as todayDate } from '../today';
@@ -28,7 +29,7 @@ export function Onboarding({ onSave }: { onSave: (p: Profile) => void }) {
       <div className="field">Body weight ({p.units})<input inputMode="decimal" type="number" value={p.bodyweight || ''} placeholder="Body weight" onChange={e => setP({ ...p, bodyweight: +e.target.value })} /></div>
       <div className="field">Sandbag name<input value={bagName} onChange={e => setBagName(e.target.value)} /></div>
       <div className="field">Sandbag weight ({p.units})<input inputMode="decimal" type="number" value={bagWeight} onChange={e => setBagWeight(e.target.value)} /></div>
-      <PlanFields p={p} set={patch => setP({ ...p, ...patch })} />
+      <PlanFields p={p} set={patch => setP(writeSettings(p, patch))} />
       {!valid && <p className="warn">Add your body weight and at least one bag.</p>}
       <button className="primary" disabled={!valid} onClick={() => onSave({
         ...p,
@@ -44,6 +45,7 @@ export function Profile() {
   if (section === 'training') return <Training />;
   if (section === 'gear') return <Gear />;
   if (section === 'data') return <DataPort />;
+  const backedUp = readMeta().lastBackupAt;
   const initial = (profile.name || 'Y').slice(0, 1).toUpperCase();
   const lvl = levelFromXp(totalXp(state));
   const week = trainedDays(state, todayDate());
@@ -76,8 +78,8 @@ export function Profile() {
         setProfile(p => ({ ...p, notify: perm === 'granted' }));
         if (perm !== 'granted') toast({ text: 'Notifications stay off until the browser allows them.' });
       }}><b>Rest notifications</b><span className="small muted">{profile.notify ? 'On' : 'Off'}</span></button>
-      <button className="item" onClick={() => go({ name: 'profile', section: 'data' })}><b>Export and import</b></button>
-      <p className="small muted">Stored on this phone only. Nothing is uploaded.</p>
+      <button className="item" onClick={() => go({ name: 'profile', section: 'data' })}><div className="mid"><b>Backup and restore</b><div className="small muted">Last backup: {backedUp ? new Date(backedUp).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'never'}</div></div></button>
+      <p className="warn">Clearing this browser’s data deletes Ballast. Back up a copy you can keep.</p>
     </div>
   );
 }
@@ -116,7 +118,7 @@ function Training() {
     if (logWeight && patch.bodyweight && patch.bodyweight !== profile.bodyweight) {
       setState(s => ({ ...s, weightLog: [...(s.weightLog ?? []), { date: todayDate(), weight: patch.bodyweight! }] }));
     }
-    setProfile({ ...profile, ...patch });
+    setProfile(p => writeSettings(p, patch));
   };
   const switchUnits = (u: 'lb' | 'kg') => {
     if (u === profile.units) return;
@@ -191,7 +193,35 @@ function Gear() {
 }
 
 function DataPort() {
-  const { profile, setProfile, state, setState, go, toast } = useApp();
+  const { profile, setProfile, state, setState, today, week, run, setToday, setWeek, setRun, go, toast } = useApp();
+  const [meta, setMeta] = useState(readMeta);
+  function stamp() {
+    const next = { lastBackupAt: Date.now() };
+    writeMeta(next);
+    setMeta(next);
+  }
+  function exportJson() {
+    const file = { ...buildBackup(profile, state, today, week, run), state };
+    download(`ballast-backup-${todayDate()}.json`, JSON.stringify(file), 'application/json');
+    stamp();
+    toast({ text: 'Backup saved. Keep that file somewhere else.' });
+  }
+  function restore(file: NonNullable<ReturnType<typeof parseBackup>>) {
+    setProfile(file.profile);
+    setState(file.state);
+    setToday(file.today);
+    setWeek(file.week);
+    setRun(file.run);
+    toast({ text: 'Backup restored' });
+  }
+  function restoreAuto() {
+    let parsed: unknown = null;
+    try { parsed = JSON.parse(localStorage.getItem(AUTO_KEY) || 'null'); } catch { parsed = null; }
+    const file = parseBackup(parsed);
+    if (!file) { toast({ text: 'No backup is saved on this phone yet.' }); return; }
+    if (!confirm('Replace this phone’s Ballast data with the last automatic backup?')) return;
+    restore(file);
+  }
   function exportCsv() {
     const rows = [['date', 'kind', 'title', 'exercise', 'load', 'unit', 'target', 'done', 'rating', 'minutes', 'distance_m', 'kcal', 'volume', 'xp', 'note']];
     for (const l of state.log) {
@@ -214,12 +244,10 @@ function DataPort() {
         toast({ text: 'Import added to your log' });
         return;
       }
-      const j = JSON.parse(text) as { profile?: unknown; state?: unknown };
-      if (!j.profile && !j.state) { toast({ text: 'That file is not a Ballast backup.' }); return; }
+      const backup = parseBackup(JSON.parse(text));
+      if (!backup) { toast({ text: 'That file is not a Ballast backup.' }); return; }
       if (!confirm('Replace this phone’s Ballast data with the backup?')) return;
-      if (j.profile) { const p = migrateProfile(j.profile); if (p) setProfile(p); }
-      if (j.state) setState(migrateState(j.state));
-      toast({ text: 'Backup restored' });
+      restore(backup);
     } catch {
       toast({ text: 'Could not read that file.' });
     }
@@ -227,8 +255,10 @@ function DataPort() {
   return (
     <div>
       <div className="top"><button className="back" aria-label="Back" onClick={() => go({ name: 'profile' })}><IconBack /></button><h1>Your data</h1></div>
-      <p className="note">JSON is a full backup of your profile and history. CSV is a spreadsheet of the log. Importing CSV adds rows. Importing JSON replaces what is on this phone.</p>
-      <button className="primary" onClick={() => download('ballast-backup.json', JSON.stringify({ profile, state }), 'application/json')}>Export JSON</button>
+      <p className="warn">Clearing this browser’s saved websites, or using a private window, wipes Ballast. A backup file is the copy that survives that.</p>
+      <p className="note">Last backup: {meta.lastBackupAt ? new Date(meta.lastBackupAt).toLocaleString() : 'never'}. JSON is the full backup. CSV is a spreadsheet of the log. Restoring JSON replaces what is on this phone.</p>
+      <button className="primary" onClick={exportJson}>Back up now</button>
+      <button className="ghost" style={{ width: '100%', marginTop: 8 }} onClick={restoreAuto}>Restore phone copy</button>
       <button className="ghost" style={{ width: '100%', marginTop: 8 }} onClick={exportCsv}>Export CSV</button>
       <label className="ghost" style={{ display: 'block', textAlign: 'center', marginTop: 8 }}>Import JSON or CSV
         <input hidden type="file" accept=".json,.csv,application/json,text/csv" onChange={e => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ''; }} />

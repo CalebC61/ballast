@@ -92,13 +92,13 @@ button.exrow { text-align: left; width: 100%; }
 .dock.above { bottom: 62px; }
 .primary, .logset {
   width: 100%; flex: 1; border: 0; background: var(--acc); color: var(--ink); font-weight: 800; font-size: 17px;
-  border-radius: 16px; min-height: 54px; padding: 12px 16px;
+  border-radius: 16px; min-height: 56px; padding: 12px 16px;
 }
+.logset { min-height: 64px; font-size: 20px; }
 .dock .primary, .dock .logset, .dock .ghost { width: auto; }
+.dock .logset { flex: 1; }
 .primary:disabled, .logset:disabled { opacity: .4; }
-.round {
-  width: 54px; height: 54px; border-radius: 27px; border: 0; background: var(--acc); color: var(--ink); display: grid; place-items: center;
-}
+.round { width: 56px; height: 56px; border-radius: 28px; border: 0; background: var(--acc); color: var(--ink); display: grid; place-items: center; }
 .ghost { background: var(--card-2); color: var(--fg); border: 0; border-radius: 12px; padding: 10px 12px; font-weight: 700; }
 .danger { color: var(--bad); font-weight: 800; }
 .nav {
@@ -134,7 +134,7 @@ button.item.danger { color: var(--bad); font-weight: 800; }
 }
 textarea { min-height: 72px; resize: vertical; }
 .seg { display: flex; gap: 6px; background: #242428; padding: 4px; border-radius: 12px; }
-.seg button { flex: 1; border: 0; background: transparent; border-radius: 9px; padding: 8px 6px; color: var(--mut); font-weight: 700; }
+.seg button { flex: 1; border: 0; background: transparent; border-radius: 9px; padding: 8px 6px; color: var(--mut); font-weight: 700; min-height: 48px; }
 .seg button.on { background: var(--acc); color: var(--ink); }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
 .chips button, .chip {
@@ -153,18 +153,19 @@ textarea { min-height: 72px; resize: vertical; }
 .under .go { background: #063044; color: var(--acc); display: flex; align-items: center; padding-left: 14px; width: 50%; }
 .under .no { background: #3a1414; color: #ffd0cc; margin-left: auto; display: flex; align-items: center; justify-content: flex-end; padding-right: 14px; width: 50%; }
 .face { position: relative; background: var(--card); padding: 12px; min-height: 72px; touch-action: pan-y; }
+.under .go, .under .no { min-height: 56px; }
 .stable { display: flex; flex-direction: column; gap: 8px; }
-.shead, .srow { display: grid; grid-template-columns: 52px 1fr 1fr; gap: 8px; align-items: center; }
+.shead, .srow { display: grid; grid-template-columns: 64px 1fr 1fr; gap: 8px; align-items: center; }
 .shead { color: var(--mut); font-size: 12px; font-weight: 700; padding: 0 4px; }
-.snum { width: 44px; height: 44px; border-radius: 22px; border: 0; background: #242428; color: #fff; font-weight: 800; }
-.srow input { width: 100%; background: #242428; border: 0; border-radius: 12px; text-align: center; font-size: 20px; font-weight: 800; padding: 12px 4px; font-variant-numeric: tabular-nums; }
+.snum { width: 56px; height: 56px; border-radius: 28px; border: 0; background: #242428; color: #fff; font-weight: 800; }
+.srow input { width: 100%; background: #242428; border: 0; border-radius: 12px; text-align: center; font-size: 20px; font-weight: 800; padding: 12px 4px; min-height: 56px; font-variant-numeric: tabular-nums; }
 .srow.done .snum { background: var(--acc); color: #041820; }
 .srow.done input { background: var(--acc); color: #041820; }
 .srow.drop input:last-child { outline: 1px dashed #ff7ad9; }
 .addset { width: 100%; border: 1px dashed #3a3a3e; background: transparent; color: var(--mut); border-radius: 12px; padding: 12px; font-weight: 700; }
 .restbar { display: flex; align-items: center; gap: 8px; width: 100%; }
 .restbar b { flex: 1; text-align: center; font-size: 28px; font-weight: 800; color: var(--acc); font-variant-numeric: tabular-nums; }
-.restbar button { border: 0; background: #242428; color: #fff; border-radius: 12px; padding: 12px 10px; font-weight: 800; }
+.restbar button { min-width: 56px; min-height: 56px; border: 0; background: #242428; color: #fff; border-radius: 12px; padding: 12px 10px; font-weight: 800; }
 .modal {
   position: fixed; z-index: 50; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(360px, calc(100% - 32px));
   background: #1c1c1f; border-radius: 20px; padding: 18px;
