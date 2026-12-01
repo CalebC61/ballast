@@ -37,6 +37,8 @@ export interface Today {
   openKey?: string;
   /** Live part index, so Back from an exercise returns to that part. */
   partAt?: number;
+  /** Rest is the bridge into the next part, not a pause between sets. */
+  restHandoff?: boolean;
   restUntil?: number;
   restFor?: string;
   notes?: Record<string, string>;

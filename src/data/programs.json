@@ -1,231 +1,159 @@
 [
   {
+    "id": "foundation",
+    "name": "Foundation",
+    "pitch": "Learn the sandbag holds and leave the session fresh.",
+    "who": "New to sandbags, or coming back after time off.",
+    "split": "Strength, a short conditioner, then strength. Rest days sit between the hard days.",
+    "formats": ["strength", "emom", "amrap", "fortime"],
+    "progression": "Reps climb inside 8–12, then the next rung. The next load is about 10% harder.",
+    "deloadNote": "Week 5 is lighter, about two thirds of the sets, inside the 4–6 week window coaches use.",
+    "goal": "general",
+    "weeks": 8,
+    "daysPerWeek": 3,
+    "blocks": [
+      { "name": "Learn", "weeks": 4, "repRange": [8, 12], "rir": 3, "focus": "Learn the holds", "deload": false },
+      { "name": "Deload", "weeks": 1, "repRange": [8, 10], "rir": 4, "focus": "Recover", "deload": true },
+      { "name": "Build", "weeks": 3, "repRange": [8, 12], "rir": 2, "focus": "Add reps and rungs", "deload": false }
+    ],
+    "dayTemplates": [
+      { "name": "Squat", "slots": ["warmup", "primary:squat", "pair:pull+core", "finisher"], "finisherFormats": ["emom"] },
+      { "name": "Hinge", "slots": ["warmup", "primary:hinge", "pair:hpress+pull", "finisher"], "finisherFormats": ["amrap"] },
+      { "name": "Lunge", "slots": ["warmup", "primary:lunge", "pair:vpress+core", "finisher"], "finisherFormats": ["fortime"] }
+    ]
+  },
+  {
     "id": "hybrid",
-    "name": "Hybrid / HYROX",
+    "name": "Hyrox",
     "default": true,
+    "pitch": "Running first, then the stations a HYROX week actually needs.",
+    "who": "Training for a HYROX or a race-style hybrid event.",
+    "split": "Intervals, strength, an easy run, then race stations. About half the week is run-based.",
+    "formats": ["intervals", "strength", "run", "racesim", "emom"],
+    "progression": "Run volume rises about 10% and never more than 30%. Station strength uses the same 10% load step.",
+    "deloadNote": "A recovery week every fourth week. Volume comes down. The race week stays sharp, not long.",
+    "goal": "hybrid",
     "weeks": 12,
     "daysPerWeek": 4,
     "countBackFromEvent": true,
     "blocks": [
-      {
-        "name": "Base",
-        "weeks": 3,
-        "repRange": [
-          8,
-          12
-        ],
-        "rir": 3,
-        "focus": "Build aerobic base and positions",
-        "deload": false
-      },
-      {
-        "name": "Deload",
-        "weeks": 1,
-        "repRange": [
-          8,
-          10
-        ],
-        "rir": 4,
-        "focus": "Recover",
-        "deload": true
-      },
-      {
-        "name": "Build",
-        "weeks": 3,
-        "repRange": [
-          6,
-          10
-        ],
-        "rir": 2,
-        "focus": "More load and race density",
-        "deload": false
-      },
-      {
-        "name": "Deload",
-        "weeks": 1,
-        "repRange": [
-          8,
-          10
-        ],
-        "rir": 4,
-        "focus": "Recover",
-        "deload": true
-      },
-      {
-        "name": "Peak",
-        "weeks": 2,
-        "repRange": [
-          5,
-          8
-        ],
-        "rir": 1,
-        "focus": "Race-pace stations",
-        "deload": false
-      },
-      {
-        "name": "Taper",
-        "weeks": 1,
-        "repRange": [
-          6,
-          8
-        ],
-        "rir": 3,
-        "focus": "Sharp, less volume",
-        "deload": true
-      },
-      {
-        "name": "Race",
-        "weeks": 1,
-        "repRange": [
-          5,
-          8
-        ],
-        "rir": 3,
-        "focus": "Race week",
-        "deload": false
-      }
+      { "name": "Base", "weeks": 3, "repRange": [8, 12], "rir": 3, "focus": "Build aerobic base and positions", "deload": false },
+      { "name": "Deload", "weeks": 1, "repRange": [8, 10], "rir": 4, "focus": "Recover", "deload": true },
+      { "name": "Build", "weeks": 3, "repRange": [6, 10], "rir": 2, "focus": "More load and race density", "deload": false },
+      { "name": "Deload", "weeks": 1, "repRange": [8, 10], "rir": 4, "focus": "Recover", "deload": true },
+      { "name": "Peak", "weeks": 2, "repRange": [5, 8], "rir": 1, "focus": "Race-pace stations", "deload": false },
+      { "name": "Taper", "weeks": 1, "repRange": [6, 8], "rir": 3, "focus": "Sharp, less volume", "deload": true },
+      { "name": "Race", "weeks": 1, "repRange": [5, 8], "rir": 3, "focus": "Race week", "deload": false }
     ],
     "dayTemplates": [
-      {
-        "name": "Strength + Lunge",
-        "slots": [
-          "warmup",
-          "power",
-          "primary:squat",
-          "pair:pull+core",
-          "carry",
-          "finisher"
-        ],
-        "finisherFormats": [
-          "emom",
-          "amrap"
-        ]
-      },
-      {
-        "name": "Race Engine",
-        "slots": [
-          "warmup",
-          "primary:lunge",
-          "pair:vpress+pull",
-          "carry",
-          "finisher"
-        ],
-        "finisherFormats": [
-          "racesim",
-          "intervals"
-        ]
-      },
-      {
-        "name": "Hinge + Pull",
-        "slots": [
-          "warmup",
-          "power",
-          "primary:hinge",
-          "pair:hpress+pull",
-          "core",
-          "finisher"
-        ],
-        "finisherFormats": [
-          "fortime",
-          "tabata"
-        ]
-      },
-      {
-        "name": "Long Conditioning",
-        "slots": [
-          "warmup",
-          "primary:lunge",
-          "pair:shoulder+core",
-          "carry",
-          "finisher"
-        ],
-        "finisherFormats": [
-          "racesim",
-          "ruckhybrid"
-        ]
-      }
+      { "name": "Squat + stations", "slots": ["warmup", "primary:squat", "pair:lunge+carry", "finisher"], "finisherFormats": ["emom", "racesim"] },
+      { "name": "Hinge + stations", "slots": ["warmup", "primary:hinge", "pair:pull+core", "finisher"], "finisherFormats": ["intervals", "fortime"] },
+      { "name": "Lunge + stations", "slots": ["warmup", "primary:lunge", "pair:vpress+carry", "finisher"], "finisherFormats": ["racesim", "emom"] },
+      { "name": "Press + stations", "slots": ["warmup", "primary:hpress", "pair:pull+core", "finisher"], "finisherFormats": ["amrap", "intervals"] }
     ]
   },
   {
-    "id": "foundation",
-    "name": "Foundation",
-    "weeks": 6,
-    "daysPerWeek": 3,
+    "id": "sandbag",
+    "name": "Sandbag Strength",
+    "pitch": "Heavy sandbag and kettlebell-sandbag strength, with room to recover.",
+    "who": "You want stronger lifts more than a race.",
+    "split": "Two strength days, an easy day, then strength again.",
+    "formats": ["strength", "emom"],
+    "progression": "Sets stay in the block's rep range. The next load is about 10% harder, or the one bag you own when that step is under 15%.",
+    "deloadNote": "Week 5 cuts the sets. Coaches put that lighter week every 4–6 weeks.",
+    "goal": "strength",
+    "weeks": 8,
+    "daysPerWeek": 4,
     "blocks": [
-      {
-        "name": "Learn",
-        "weeks": 2,
-        "repRange": [
-          8,
-          12
-        ],
-        "rir": 3,
-        "focus": "Learn the holds",
-        "deload": false
-      },
-      {
-        "name": "Build",
-        "weeks": 3,
-        "repRange": [
-          8,
-          12
-        ],
-        "rir": 2,
-        "focus": "Add reps and rungs",
-        "deload": false
-      },
-      {
-        "name": "Test",
-        "weeks": 1,
-        "repRange": [
-          5,
-          8
-        ],
-        "rir": 2,
-        "focus": "Retest benchmarks",
-        "deload": false
-      }
+      { "name": "Base", "weeks": 4, "repRange": [6, 10], "rir": 2, "focus": "Heavy sandbag strength", "deload": false },
+      { "name": "Deload", "weeks": 1, "repRange": [6, 8], "rir": 4, "focus": "Fewer sets, same lifts", "deload": true },
+      { "name": "Build", "weeks": 3, "repRange": [5, 8], "rir": 2, "focus": "Add load", "deload": false }
     ],
     "dayTemplates": [
-      {
-        "name": "Squat + Pull",
-        "slots": [
-          "warmup",
-          "primary:squat",
-          "pair:pull+core",
-          "carry",
-          "finisher"
-        ],
-        "finisherFormats": [
-          "emom"
-        ]
-      },
-      {
-        "name": "Hinge + Press",
-        "slots": [
-          "warmup",
-          "primary:hinge",
-          "pair:hpress+pull",
-          "core",
-          "finisher"
-        ],
-        "finisherFormats": [
-          "amrap"
-        ]
-      },
-      {
-        "name": "Lunge + Carry",
-        "slots": [
-          "warmup",
-          "primary:lunge",
-          "pair:vpress+pull",
-          "carry",
-          "finisher"
-        ],
-        "finisherFormats": [
-          "fortime"
-        ]
-      }
+      { "name": "Squat strength", "slots": ["warmup", "primary:squat", "pair:hinge+core", "finisher"], "finisherFormats": ["emom"] },
+      { "name": "Hinge strength", "slots": ["warmup", "primary:hinge", "pair:pull+core", "finisher"], "finisherFormats": ["emom"] },
+      { "name": "Press strength", "slots": ["warmup", "primary:hpress", "pair:pull+lunge", "finisher"], "finisherFormats": ["fortime"] },
+      { "name": "Lunge strength", "slots": ["warmup", "primary:lunge", "pair:carry+core", "finisher"], "finisherFormats": ["amrap"] }
+    ]
+  },
+  {
+    "id": "ruckready",
+    "name": "Ruck Ready",
+    "pitch": "Ruck farther before you ruck heavier, and lift enough to carry it.",
+    "who": "Building toward a ruck event or a heavier pack.",
+    "split": "Strength, intervals, strength, then the long ruck.",
+    "formats": ["strength", "ruck", "intervals"],
+    "progression": "Weekly ruck time rises about 10%. Add distance before load. The pack stays under a third of bodyweight, and load does not rise the same week as distance.",
+    "deloadNote": "Week 5 is a lighter ruck and fewer lifting sets.",
+    "goal": "ruck",
+    "weeks": 8,
+    "daysPerWeek": 4,
+    "blocks": [
+      { "name": "Base", "weeks": 4, "repRange": [8, 12], "rir": 3, "focus": "Positions and easy miles under load", "deload": false },
+      { "name": "Deload", "weeks": 1, "repRange": [8, 10], "rir": 4, "focus": "Shorter ruck, fewer sets", "deload": true },
+      { "name": "Build", "weeks": 3, "repRange": [6, 10], "rir": 2, "focus": "More distance, then a little more load", "deload": false }
+    ],
+    "dayTemplates": [
+      { "name": "Carry strength", "slots": ["warmup", "primary:hinge", "pair:carry+core", "finisher"], "finisherFormats": ["emom"] },
+      { "name": "Squat support", "slots": ["warmup", "primary:squat", "pair:lunge+pull", "finisher"], "finisherFormats": ["fortime"] },
+      { "name": "Pack strength", "slots": ["warmup", "primary:lunge", "pair:carry+core", "finisher"], "finisherFormats": ["intervals"] },
+      { "name": "Hinge support", "slots": ["warmup", "primary:hinge", "pair:hpress+core", "finisher"], "finisherFormats": ["amrap"] }
+    ]
+  },
+  {
+    "id": "engine",
+    "name": "Engine",
+    "pitch": "Short hard pieces: EMOM, AMRAP, intervals, and Tabata.",
+    "who": "You want conditioning more than a strength block.",
+    "split": "Conditioning, intervals, an easy day, then conditioning again.",
+    "formats": ["emom", "amrap", "intervals", "tabata"],
+    "progression": "The hard piece stays 10–20 minutes. Weekly work rises about 10%.",
+    "deloadNote": "Week 5 shortens the conditioning clock to about two thirds.",
+    "goal": "general",
+    "weeks": 8,
+    "daysPerWeek": 4,
+    "splits": {
+      "3": ["C", "I", "E"],
+      "4": ["C", "I", "E", "C"],
+      "5": ["C", "E", "I", "C", "E"]
+    },
+    "blocks": [
+      { "name": "Build", "weeks": 4, "repRange": [8, 12], "rir": 3, "focus": "Repeatable hard pieces", "deload": false },
+      { "name": "Deload", "weeks": 1, "repRange": [8, 10], "rir": 4, "focus": "Shorter clocks", "deload": true },
+      { "name": "Repeat", "weeks": 3, "repRange": [8, 12], "rir": 2, "focus": "Same formats, a little more work", "deload": false }
+    ],
+    "dayTemplates": [
+      { "name": "Engine squat", "slots": ["warmup", "primary:squat", "pair:pull+core", "finisher"], "finisherFormats": ["emom", "amrap"] },
+      { "name": "Engine hinge", "slots": ["warmup", "primary:hinge", "pair:lunge+core", "finisher"], "finisherFormats": ["tabata", "intervals"] },
+      { "name": "Engine press", "slots": ["warmup", "primary:hpress", "pair:pull+core", "finisher"], "finisherFormats": ["amrap", "fortime"] }
+    ]
+  },
+  {
+    "id": "athlete",
+    "name": "Hybrid Athlete",
+    "pitch": "Lift first, then run. Strength and easy miles in the same week.",
+    "who": "You run and you lift, and you want both to keep moving.",
+    "split": "Strength, an easy run, strength, then intervals. The lifting comes before the harder run.",
+    "formats": ["strength", "run", "intervals", "emom"],
+    "progression": "Strength uses the 10% load step. Run volume rises about 10% and never more than 30%.",
+    "deloadNote": "Week 5 drops lifting sets and run minutes.",
+    "goal": "hybrid",
+    "weeks": 8,
+    "daysPerWeek": 4,
+    "splits": {
+      "3": ["S", "E", "S"],
+      "4": ["S", "E", "S", "I"],
+      "5": ["S", "E", "S", "I", "E"]
+    },
+    "blocks": [
+      { "name": "Base", "weeks": 4, "repRange": [6, 10], "rir": 2, "focus": "Strength first, easy running beside it", "deload": false },
+      { "name": "Deload", "weeks": 1, "repRange": [8, 10], "rir": 4, "focus": "Fewer sets and shorter runs", "deload": true },
+      { "name": "Build", "weeks": 3, "repRange": [5, 8], "rir": 2, "focus": "A little more load and a little more running", "deload": false }
+    ],
+    "dayTemplates": [
+      { "name": "Lower strength", "slots": ["warmup", "primary:squat", "pair:hinge+core", "finisher"], "finisherFormats": ["emom"] },
+      { "name": "Upper strength", "slots": ["warmup", "primary:hpress", "pair:pull+core", "finisher"], "finisherFormats": ["fortime"] },
+      { "name": "Support strength", "slots": ["warmup", "primary:lunge", "pair:carry+pull", "finisher"], "finisherFormats": ["amrap"] }
     ]
   }
 ]

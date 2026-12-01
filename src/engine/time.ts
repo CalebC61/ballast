@@ -108,6 +108,7 @@ function bumpSets(session: Session, delta: number) {
       const floor = 1;
       const cap = delta > 0 ? 8 : floor;
       if (delta > 0 && ex.sets >= cap) continue;
+      if (delta > 0 && session.items.find(i => i.exerciseId === ex.exerciseId)?.reasons.includes('LEGS_EASY')) continue;
       if (delta < 0 && ex.sets <= cap) continue;
       ex.sets += delta;
       if (delta > 0) ex.reps = [...ex.reps, ex.reps[ex.reps.length - 1] ?? 8];

@@ -14,6 +14,12 @@ export interface Profile {
   daysPerWeek: number; sessionMinutes: number; excluded: string[]; painAreas: string[]; unlockAdvanced: boolean; restCompound?: number; restAccessory?: number;
   name?: string; notify?: boolean; favorites?: string[]; trainingDays?: number[]; preferredTypes?: string[];
   goal?: Goal; variety?: 'strict' | 'mix'; ruckConservative?: boolean; paceRun?: number;
+  dumbbells?: Kettlebell[];
+  pullupBar?: boolean;
+  bands?: boolean;
+  plyoBox?: boolean;
+  machines?: string[];
+  bodyweightOnly?: boolean;
 }
 export interface Exercise { id: string; name: string; pattern: string; hold: string; stance: string; plane: string; level: number; ballistic: boolean; overhead: boolean; needsHandles: boolean; usesBag: boolean; equipment?: Equipment; dose: 'reps' | 'time' | 'distance'; cue: string; demoSearch: string; ladder: string; videoUrl?: string; muscles?: string[] }
 export interface Ladder { id: string; pattern: string; rungs: string[] }
@@ -21,7 +27,12 @@ export interface Factors { position: Record<string, number>; stance: Record<stri
 export interface EngineCfg { eliCapPct: number; returnAfterDays: number; returnVolumePct: number; beatUpVolumeCut: number; painExcludeDays: number; weeklyHardSets: Record<string, [number, number]>; rest?: { compound: number; accessory: number } }
 export interface Block { name: string; weeks: number; repRange: [number, number]; rir: number; focus: string; deload: boolean }
 export interface DayTemplate { name: string; slots: string[]; finisherFormats: string[] }
-export interface Program { id: string; name: string; weeks: number; daysPerWeek: number; countBackFromEvent?: boolean; blocks: Block[]; dayTemplates: DayTemplate[]; default?: boolean }
+export interface Program {
+  id: string; name: string; weeks: number; daysPerWeek: number; countBackFromEvent?: boolean;
+  blocks: Block[]; dayTemplates: DayTemplate[]; default?: boolean;
+  pitch?: string; who?: string; split?: string; formats?: string[]; progression?: string; deloadNote?: string;
+  goal?: Goal; splits?: Partial<Record<string, SessionCode[]>>;
+}
 export interface Format { id: string; name: string; timer: 'rest' | 'countdown' | 'countup' | 'interval'; desc: string; rules: { banPatterns?: string[]; banOverhead?: boolean; requireNonBallistic?: boolean; technicalFirst?: boolean } }
 export interface Load { bagId: string; bagName: string; weight: number; handles: boolean }
 export interface PatternState { rung: number; reps: number[]; weight?: number; lastEli?: number; missStreak: number; pendingRungUp?: boolean; blockName?: string; tempo?: boolean; extraSets?: number; bigJump?: boolean }

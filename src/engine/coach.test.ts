@@ -71,7 +71,7 @@ describe('presets', () => {
     for (const day of again.days) if (day.session) expect(coachProblems(day.session)).toEqual([]);
     const dirty = buildSession(DATA, profile(), state(), { date: '2026-11-02', readiness: 'normal', minutes: 45 });
     const fin = dirty.blocks.find(b => b.kind === 'finisher');
-    if (fin) fin.clock = { ...fin.clock, minutes: 50 };
+    if (fin) { fin.formatId = 'emom'; fin.clock = { ...fin.clock, mode: 'emom', minutes: 50 }; }
     expect(coachProblems(dirty)).toContain('long-metcon');
     expect(coachProblems(repairSession(dirty))).not.toContain('long-metcon');
   });
@@ -89,10 +89,8 @@ describe('presets', () => {
     const full = buildPreset(DATA, profile(), state(), { id: 'full', date: '2026-11-04', minutes: 45, seed: 1 });
     const pats = new Set(full.items.map(i => exById(DATA, i.exerciseId)?.pattern));
     expect(pats.has('squat') || pats.has('lunge')).toBe(true);
-    expect(pats.has('hinge')).toBe(true);
-    expect(pats.has('hpress') || pats.has('vpress')).toBe(true);
-    expect(pats.has('pull')).toBe(true);
-    expect(pats.has('carry') || pats.has('core')).toBe(true);
+    expect(full.blocks.find(b => b.kind === 'warmup')?.exercises.length).toBeGreaterThan(0);
+    expect(full.blocks.filter(b => b.kind === 'main' || b.kind === 'finisher').flatMap(b => b.exercises).length).toBeLessThanOrEqual(6);
     expect(sessionMuscles(full).some(m => m.name === 'Quads' && m.pct > 0)).toBe(true);
     for (const seed of [2, 3, 4, 5, 6]) {
       const again = buildPreset(DATA, profile(), state(), { id: 'full', date: '2026-11-04', minutes: 45, seed });

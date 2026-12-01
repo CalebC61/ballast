@@ -1,4 +1,5 @@
 import raw from '../data/week.json';
+import { DATA } from './data';
 import { weekStart } from './program';
 import type { Goal, Profile, SessionCode } from './types';
 
@@ -7,7 +8,7 @@ const TEMPLATES = raw as Record<Goal, Record<string, SessionCode[]>>;
 
 export function goalOf(p: Profile): Goal {
   if (p.goal === 'general' || p.goal === 'strength' || p.goal === 'hybrid' || p.goal === 'ruck') return p.goal;
-  return p.programId === 'hybrid' ? 'hybrid' : 'general';
+  return DATA.programs.find(x => x.id === p.programId)?.goal ?? (p.programId === 'hybrid' ? 'hybrid' : 'general');
 }
 
 export function daysWanted(p: Profile) {

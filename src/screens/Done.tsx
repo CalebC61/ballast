@@ -119,7 +119,7 @@ export function Summary() {
       <div className="grid4" style={{ marginTop: 12 }}>
         <div className="ringcell"><b>{volume.toLocaleString('en-US')}</b><span>Volume {profile.units}</span></div>
         <div className="ringcell"><b>{kcal}</b><span>kcal</span></div>
-        <div className="ringcell"><b>{sets || entry.offplan?.minutes || 0}</b><span>{entry.kind === 'offplan' ? 'min' : 'Sets'}</span></div>
+        <div className="ringcell"><b>{entry.kind === 'offplan' || (entry.seconds != null && entry.seconds < 60) ? fmtElapsed(entry.seconds ?? 0) : sets}</b><span>{entry.kind === 'offplan' || (entry.seconds != null && entry.seconds < 60) ? 'Time' : 'Sets'}</span></div>
         <div className="ringcell"><b>{xp}</b><span>XP</span></div>
       </div>
       {entry.distanceM ? <p className="meta">{(entry.distanceM / (profile.units === 'kg' ? 1000 : 1609.344)).toFixed(2)} {profile.units === 'kg' ? 'km' : 'mi'}{entry.offplan?.ruck ? ` · ruck ${entry.offplan.ruck} ${profile.units}` : ''}</p> : null}

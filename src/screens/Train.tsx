@@ -2,14 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from '../ctx';
 import { DATA, buildSession, exById, weekStart } from '../engine';
 import { Glyph, IconProfile, Mark, Ring } from '../icons';
-import { countWork, loggedBlurb, muscleLine, readinessScore, sessionFromPicks } from '../plan';
+import { countWork, loggedBlurb, logsThisWeek, muscleLine, readinessScore, sessionFromPicks } from '../plan';
 import { cardioKindOf, discardInProgress, previewStrength } from '../preview';
 import { readSettings } from '../settings';
 import { TIMING } from '../timing';
 import { today as todayDate } from '../today';
 import { Sheet } from '../ui';
-import { buildWeek, loggedDates, preferredTypesOf, regenerateRemaining, settingsKey, typeLabel, type WeekDayPlan } from '../week';
-
+import { buildWeek, loggedDates, preferredTypesOf, regenerateDay, regenerateRemaining, regenerateWeek, settingsKey, typeLabel, type WeekDayPlan } from '../week';
 const DAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export function Train() {
@@ -104,7 +103,7 @@ export function Train() {
     toast({ text: `Switched to ${typeLabel(next)}` });
   }
 
-  const doneCount = week?.days.filter(d => doneSet.has(d.date) && !d.rest).length ?? 0;
+  const doneCount = logsThisWeek(state, date).length;
   const goal = week?.days.filter(d => !d.rest).length ?? profile.daysPerWeek;
 
   return (
@@ -115,7 +114,8 @@ export function Train() {
         <span className="grow" />
         <button className="iconbtn" aria-label="Profile" onClick={() => go({ name: 'profile' })}><IconProfile /></button>
       </div>
-      <div className="small muted">{doneCount} of {goal} done</div>
+      <div className="small muted" data-testid="week-count">{doneCount} of {goal} logged</div>
+      {week && <button className="linkish" data-testid="regenerate-week" onClick={() => setWeek(regenerateWeek(week, DATA, profile, state))}>Regenerate week</button>}
       <div className="daybar" data-testid="week-bar">
         {week?.days.map((d, i) => (
           <button key={d.date} className={i === idx ? 'sel' : ''} onClick={() => show(i)}>
@@ -162,6 +162,7 @@ export function Train() {
       {day && !day.rest && !doneSet.has(day.date) && (
         <>
           <button className="linkish" style={{ marginTop: 8 }} onClick={() => different(day)}>Something different</button>
+          <button className="linkish" data-testid="regenerate-day" onClick={() => week && setWeek(regenerateDay(week, DATA, profile, state, day.date))}>Regenerate</button>
           <div className="h3">Don't want this?</div>
           <button className="alt" onClick={() => go({ name: 'manual', forDate: day.date })}><b>Build your own</b><span className="small muted">Pick muscles and moves. Ballast fills in the rest.</span></button>
           {(state.workouts ?? []).slice(0, 4).map(w => (

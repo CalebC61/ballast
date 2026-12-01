@@ -1,6 +1,6 @@
 {
   "note": "Duration chips and per-format default lengths. Block budgets and the 8% tolerance live in duration.json. Values follow the class shape in docs/research.md.",
-  "durationOptions": [30, 45, 60],
+  "durationOptions": [30, 45, 50, 60],
   "defaultMinutes": 45,
   "tolerance": 0.08,
   "warmupSec": 300,

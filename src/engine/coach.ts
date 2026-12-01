@@ -86,6 +86,19 @@ export function coachProblems(session: Session): string[] {
   const mains = [...new Set(work.map(e => exById(DATA, e.exerciseId)?.pattern).filter((p): p is string => !!p && PREP.has(p)))];
   if (mains.length && !mains.some(p => warm.has(p))) problems.push('cold-start');
   if (!session.why || session.why.length < 12) problems.push('no-note');
+  const warmBlock = session.blocks.find(b => b.kind === 'warmup');
+  if (!warmBlock?.exercises.length) problems.push('no-warmup');
+  const cap = session.minutes < 35 ? 4 : session.minutes < 50 ? 6 : 7;
+  if (work.length > cap) problems.push('too-many-moves');
+  let parts = 0;
+  let prev = '';
+  for (const b of session.blocks) {
+    if (b.kind !== 'main' && b.kind !== 'finisher') continue;
+    const key = b.kind === 'finisher' ? `fin-${b.id}` : (b.formatId === 'superset' || b.exercises.length > 1 ? 'ss' : 'str');
+    if (key !== prev) parts++;
+    prev = key;
+  }
+  if (parts > 3) problems.push('too-many-parts');
   return [...new Set(problems)];
 }
 
@@ -133,7 +146,12 @@ export function repairSession(session: Session, state?: AppState): Session {
     else swapSlots(again[i - 1], again[i]);
   }
   const problems = coachProblems({ ...s, why: s.why || 'placeholder note for the check' });
-  if (problems.includes('cold-start')) {
+  if (problems.includes('too-many-moves') || problems.includes('too-many-parts')) {
+    const fin = s.blocks.find(b => b.kind === 'finisher');
+    if (fin && fin.exercises.length > 2) fin.exercises.pop();
+    else if (fin) s.blocks = s.blocks.filter(b => b.kind !== 'finisher');
+  }
+  if (problems.includes('cold-start') || problems.includes('no-warmup')) {
     const warm = s.blocks.find(b => b.kind === 'warmup');
     const pat = workSlots(s).map(slot => exById(DATA, slot.block.exercises[slot.ei]?.exerciseId)?.pattern).find(p => p && PREP.has(p));
     const easy = pat ? DATA.exercises.find(e => e.pattern === pat && e.level <= 1 && !e.ballistic) : undefined;

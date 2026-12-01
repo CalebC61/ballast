@@ -10,7 +10,7 @@ import {
 } from '../plan';
 import { Rx } from '../Rx';
 import { swipeCommit } from '../touch';
-import { demoUrl } from '../track';
+import { DemoThumbs } from '../demo';
 import { today as todayDate, type Today } from '../today';
 import { useNow } from '../useNow';
 import { Sheet } from '../ui';
@@ -88,7 +88,7 @@ export function Active() {
   }, [current?.title, today?.sessionPauseAt, today?.restUntil, clock.startAt, clock.label]);
   useEffect(() => {
     if (today?.restUntil && today.restUntil <= Date.now()) {
-      setToday(t => t?.restUntil && t.restUntil <= Date.now() ? { ...t, restUntil: undefined, restFor: undefined } : t);
+      setToday(t => t?.restUntil && t.restUntil <= Date.now() ? { ...t, restUntil: undefined, restFor: undefined, restHandoff: false } : t);
     }
   }, [now, today?.restUntil, setToday]);
   useEffect(() => {
@@ -166,8 +166,8 @@ export function Active() {
           <div className="clockface rest" data-phase="REST">
             <div className="phase">REST</div>
             <div className="big">{fmtDown((today.restUntil! - now) / 1000)}</div>
-            <div className="overall">{upcoming ? `Up next: ${upcoming.title}` : (today.restFor || 'Between sets')}</div>
-            <button className="ghost" data-testid="skip-rest" onClick={() => setToday(t => t ? { ...t, restUntil: undefined, restFor: undefined } : t)}>Skip rest</button>
+            <div className="overall">{today.restHandoff && upcoming ? `Up next: ${upcoming.title}` : (today.restFor || 'Between sets')}</div>
+            <button className="ghost" data-testid="skip-rest" onClick={() => setToday(t => t ? { ...t, restUntil: undefined, restFor: undefined, restHandoff: false } : t)}>Skip rest</button>
           </div>
         )}
       </div>
@@ -176,8 +176,8 @@ export function Active() {
           <div data-testid="part">
             {current.kind === 'warmup' ? <div className="parthead" data-testid="part-title">Warm-up</div> : <div className="parthead" data-testid="part-progress">Part {workAt} of {work.length}</div>}
             {current.kind !== 'warmup' && <div className="parthead" data-testid="part-title">{current.title}</div>}
-            <p className="partline" data-testid="part-instruction">{current.instruction.replace(/\.\s*$/, '')}{current.hint && !current.instruction.toLowerCase().includes(current.hint.toLowerCase()) ? <span className="parthint"> · {current.hint}</span> : null}</p>
-            {upcoming && <p className="small muted" data-testid="up-next">Up next: {upcoming.title}</p>}
+            <p className="partline" data-testid="part-instruction">{partLine(current.instruction, current.hint)}</p>
+            {resting && today.restHandoff && upcoming && <p className="small muted" data-testid="up-next">Up next: {upcoming.title}</p>}
             {current.kind === 'warmup' && upcoming && <button className="chip" data-testid="start-part" onClick={() => goPart(pi + 1)}>Start {upcoming.title}</button>}
           </div>
         )}
@@ -191,6 +191,7 @@ export function Active() {
                     <Glyph exerciseId={ex.exerciseId} pattern={pat} size={48} name={ex.name} />
                     <div className="mid">
                       <b>{ex.name}</b>
+                      {ex.tag && <span className="pill ss" data-testid="pair-tag">{ex.tag}</span>}
                       {chips && (
                         <div className="setchips">
                           {marks.map((m, i) => (
@@ -342,6 +343,7 @@ export function Logging() {
       partAt: t.partAt,
       restUntil: startRest ? Date.now() + rest * 1000 : undefined,
       restFor: handoff ? nextPart.title : startRest ? ex.name : undefined,
+      restHandoff: handoff,
     } : t);
     if (handoff) go({ name: 'active' });
   }
@@ -414,13 +416,14 @@ export function Logging() {
       {pair && <p className="pairline" data-testid="pair-step">{block.exercises.map((_, n) => tag(n)).join(' → ')}</p>}
       <div className="pills">
         {editable && <button data-testid="rest-pill" onClick={() => setRestOpen(true)}>Rest {String(Math.floor(restSec / 60)).padStart(2, '0')}:{String(restSec % 60).padStart(2, '0')}</button>}
-        {lib && <a className="pilllink" data-testid="video-pill" href={demoUrl(lib)} target="_blank" rel="noreferrer">Video</a>}
+        {lib && <DemoThumbs exercise={lib} />}
         <button data-testid="history-pill" onClick={() => setShowHist(v => !v)}>History</button>
       </div>
       {showHist && <div className="card hist" data-testid="history">{hist.length === 0 && <div className="muted">No history yet.</div>}{hist.slice(0, 4).map(h => <div key={h.date}><span>{h.date}</span><span>{h.weight ? `${h.weight} ${profile.units}` : ''} {h.reps.join('-')} {h.rating ?? ''}</span></div>)}</div>}
       {!editable && (
         <div data-testid="readonly-detail">
           {clock.view && <ClockFace clock={clock} />}
+          {lib && <DemoThumbs exercise={lib} />}
           <Rx ex={ex} units={profile.units} />
           <p className="note">{ex.cue}</p>
         </div>
@@ -431,9 +434,19 @@ export function Logging() {
           {showWarm && (
             <div className="card" data-testid="warmup-sets">
               <p className="small muted">Easy passes. They are not saved as working sets.</p>
-              {light
-                ? [0.6, 0.8].map((p, i) => <div key={i} className="between"><span>Set {i + 1}</span><b>{Math.max(1, Math.round((ex.reps[0] ?? 8) * 0.6))} × {Math.max(1, Math.round(light.weight * p))} {profile.units}</b></div>)
-                : <p className="small muted">Empty hands. The only load you own is the working weight.</p>}
+              {(light ? [0.6, 0.8] : [0, 0]).map((p, i) => {
+                const key = `warm:${ex.exerciseId}:${i}`;
+                const on = !!today.marks?.[key]?.logged;
+                const reps = Math.max(1, Math.round((ex.reps[0] ?? 8) * 0.6));
+                const weight = light ? Math.max(1, Math.round(light.weight * (p || 0.6))) : 0;
+                return (
+                  <button key={i} type="button" className={`srow ${on ? 'done' : ''}`} data-testid="warmup-set" onClick={() => setToday(t => t ? { ...t, marks: { ...t.marks, [key]: { reps, weight, logged: !on } } } : t)}>
+                    <span className="snum">{on ? <IconCheck /> : i + 1}</span>
+                    <span className="cell">{reps}</span>
+                    <span className="cell">{weight || '—'}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
           <div className="h3">Working sets</div>
@@ -467,7 +480,7 @@ export function Logging() {
               <button onClick={() => shiftRest(-15_000)}>-15s</button>
               <b>REST {fmt(restLeft)}</b>
               <button onClick={() => shiftRest(15_000)}>+15s</button>
-              <button data-testid="skip-rest" onClick={() => setToday(t => t ? { ...t, restUntil: undefined, restFor: undefined } : t)}>Skip rest</button>
+              <button data-testid="skip-rest" onClick={() => setToday(t => t ? { ...t, restUntil: undefined, restFor: undefined, restHandoff: false } : t)}>Skip rest</button>
             </div>
           ) : (
             <>
@@ -577,6 +590,12 @@ export function Replace() {
       <div className="chips">{reasons.map(r => <button key={r} className={why === r ? 'on' : ''} onClick={() => setWhy(why === r ? '' : r)}>{r}</button>)}</div>
     </div>
   );
+}
+
+function partLine(instruction: string, hint?: string) {
+  const text = instruction.replace(/\.\s*$/, '');
+  if (!hint || text.toLowerCase().includes(hint.toLowerCase())) return text;
+  return `${text} · ${hint}`;
 }
 
 function fmt(sec: number) {

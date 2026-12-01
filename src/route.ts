@@ -5,7 +5,7 @@ export type Screen =
   | { name: 'progress' }
   | { name: 'feed' }
   | { name: 'library'; sheet?: boolean }
-  | { name: 'profile'; section?: 'training' | 'gear' | 'data' }
+  | { name: 'profile'; section?: 'training' | 'gear' | 'data' | 'equipment' }
   | { name: 'overview'; menu?: boolean }
   | { name: 'active'; warn?: boolean }
   | { name: 'logging'; focus?: 'rest' | 'loads' }
@@ -35,6 +35,7 @@ export function fromHash(raw: string): Screen {
     case 'profile-training': return { name: 'profile', section: 'training' };
     case 'profile-gear': return { name: 'profile', section: 'gear' };
     case 'profile-data': return { name: 'profile', section: 'data' };
+    case 'profile-equipment': return { name: 'profile', section: 'equipment' };
     case 'overview': return { name: 'overview' };
     case 'menu': return { name: 'overview', menu: true };
     case 'active': return { name: 'active' };

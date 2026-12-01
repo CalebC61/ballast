@@ -8,6 +8,7 @@ import { writeSettings } from '../settings';
 import { TIMING } from '../timing';
 import { TYPE_CHOICES, defaultTrainingDays, preferredTypesOf, regenerateRemaining, settingsKey, trainingDaysOf } from '../week';
 import { blankProfile, download, newId, today as todayDate } from '../today';
+import { Sheet } from '../ui';
 
 const conv = (w: number, to: 'lb' | 'kg') => +(to === 'kg' ? w / 2.20462 : w * 2.20462).toFixed(1);
 const PAIN = (DATA.engine as unknown as { painAreas: string[] }).painAreas;
@@ -31,6 +32,13 @@ export function Onboarding({ onSave }: { onSave: (p: Profile) => void }) {
       <div className="field">Sandbag name<input value={bagName} onChange={e => setBagName(e.target.value)} /></div>
       <div className="field">Sandbag weight ({p.units})<input inputMode="decimal" type="number" value={bagWeight} onChange={e => setBagWeight(e.target.value)} /></div>
       <div className="field">Kettlebell sandbag ({p.units}, optional)<input inputMode="decimal" type="number" value={kbBag} placeholder="Weight, if you own one" onChange={e => setKbBag(e.target.value)} /></div>
+      <p className="note">You can add kettlebells, dumbbells, a pull-up bar, bands, a box, and a rower or bike from Equipment after this.</p>
+      <div className="chips">
+        <button type="button" className={p.pullupBar ? 'on' : ''} onClick={() => setP({ ...p, pullupBar: !p.pullupBar })}>Pull-up bar</button>
+        <button type="button" className={p.bands ? 'on' : ''} onClick={() => setP({ ...p, bands: !p.bands })}>Bands</button>
+        <button type="button" className={p.plyoBox ? 'on' : ''} onClick={() => setP({ ...p, plyoBox: !p.plyoBox })}>Box</button>
+        <button type="button" className={p.bodyweightOnly ? 'on' : ''} onClick={() => setP({ ...p, bodyweightOnly: !p.bodyweightOnly })}>Bodyweight only</button>
+      </div>
       <PlanFields p={p} set={patch => setP(writeSettings(p, patch))} />
       {!valid && <p className="warn">Add your body weight and at least one bag.</p>}
       <button className="primary" disabled={!valid} onClick={() => onSave({
@@ -46,6 +54,7 @@ export function Profile() {
   const { profile, setProfile, state, route, go, toast } = useApp();
   const section = route.name === 'profile' ? route.section : undefined;
   if (section === 'training') return <Training />;
+  if (section === 'equipment') return <Equipment />;
   if (section === 'gear') return <Gear />;
   if (section === 'data') return <DataPort />;
   const backedUp = backupStamp(readMeta(), localStorage.getItem(AUTO_KEY));
@@ -73,6 +82,7 @@ export function Profile() {
       <div className="field">Units
         <div className="seg">{(['lb', 'kg'] as const).map(u => <button key={u} className={profile.units === u ? 'on' : ''} onClick={() => setProfile(p => p.units === u ? p : { ...p, units: u, bodyweight: conv(p.bodyweight, u), bags: p.bags.map(b => ({ ...b, weight: conv(b.weight, u), minFill: b.minFill != null ? conv(b.minFill, u) : undefined, maxFill: b.maxFill != null ? conv(b.maxFill, u) : undefined, step: b.step ? conv(b.step, u) : b.step })), kettlebells: p.kettlebells.map(k => ({ ...k, weight: conv(k.weight, u) })), kbSandbags: (p.kbSandbags ?? []).map(k => ({ ...k, weight: conv(k.weight, u) })) })}>{u}</button>)}</div>
       </div>
+      <button className="item" data-testid="open-equipment" onClick={() => go({ name: 'profile', section: 'equipment' })}><div className="mid"><b>Equipment</b><div className="small muted">Sandbags, bells, a bar, bands, and whatever else you train with</div></div></button>
       <button className="item" onClick={() => go({ name: 'profile', section: 'gear' })}><div className="mid"><b>Sandbags and kettlebells</b><div className="small muted" data-testid="gear-summary">{[
         ...profile.bags.map(b => b.weight ? `${b.name || 'Sandbag'} ${b.weight} ${profile.units}` : (b.name || 'Sandbag')),
         ...(profile.kbSandbags ?? []).filter(k => k.weight > 0).map(k => `Kettlebell sandbag ${k.weight} ${profile.units}`),
@@ -124,13 +134,22 @@ function PlanFields({ p, set }: { p: Profile; set: (patch: Partial<Profile>) => 
   );
 }
 
+const PROGRAMMING = new Set(['sessionMinutes', 'daysPerWeek', 'trainingDays', 'goal', 'experience', 'preferredTypes', 'programId', 'variety', 'bodyweight', 'bags', 'kettlebells', 'kbSandbags', 'dumbbells', 'bodyweightOnly', 'pullupBar', 'bands', 'plyoBox', 'machines']);
+
 function Training() {
-  const { profile, setProfile, state, setState, week, setWeek, go } = useApp();
+  const { profile, setProfile, state, setState, week, setWeek, go, toast } = useApp();
+  const [detail, setDetail] = useState<string | null>(null);
   const set = (patch: Partial<Profile>, logWeight = false) => {
     if (logWeight && patch.bodyweight && patch.bodyweight !== profile.bodyweight) {
       setState(s => ({ ...s, weightLog: [...(s.weightLog ?? []), { date: todayDate(), weight: patch.bodyweight! }] }));
     }
-    setProfile(p => writeSettings(p, patch));
+    const next = writeSettings(profile, patch);
+    setProfile(next);
+    const affects = Object.keys(patch).some(k => PROGRAMMING.has(k));
+    if (affects && week) {
+      setWeek(regenerateRemaining(week, DATA, next, state, todayDate()));
+      toast({ text: 'Your plan was updated' });
+    } else toast({ text: 'Saved' });
   };
   const switchUnits = (u: 'lb' | 'kg') => {
     if (u === profile.units) return;
@@ -149,7 +168,39 @@ function Training() {
       <div className="field">Units<div className="seg">{(['lb', 'kg'] as const).map(u => <button key={u} className={profile.units === u ? 'on' : ''} onClick={() => switchUnits(u)}>{u}</button>)}</div></div>
       <div className="field">Body weight ({profile.units})<input type="number" value={profile.bodyweight || ''} onChange={e => set({ bodyweight: +e.target.value }, true)} /></div>
       <div className="field">Experience<div className="seg">{([['New', 1], ['Some', 2], ['Lots', 3]] as const).map(([l, v]) => <button key={v} className={profile.experience === v ? 'on' : ''} onClick={() => set({ experience: v })}>{l}</button>)}</div></div>
-      <div className="field">Program<select value={profile.programId} onChange={e => set({ programId: e.target.value })}>{DATA.programs.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
+      <div className="h3">Program</div>
+      <div className="exlist" data-testid="program-list">
+        {DATA.programs.map(prog => (
+          <button key={prog.id} className="card" data-testid={`program-${prog.id}`} style={{ textAlign: 'left', color: 'inherit', width: '100%' }} onClick={() => setDetail(prog.id)}>
+            <div className="between"><b>{prog.name}</b>{profile.programId === prog.id && <span className="pill">On</span>}</div>
+            <div className="small">{prog.pitch}</div>
+            <div className="small muted">{prog.daysPerWeek} days a week · {prog.weeks} weeks</div>
+          </button>
+        ))}
+      </div>
+      {detail && DATA.programs.find(p => p.id === detail) && (
+        <Sheet title={DATA.programs.find(p => p.id === detail)!.name} onClose={() => setDetail(null)}>
+          {(() => {
+            const prog = DATA.programs.find(p => p.id === detail)!;
+            return (
+              <div data-testid="program-detail">
+                <p className="note">{prog.pitch}</p>
+                <p><b>Who it's for.</b> {prog.who}</p>
+                <p><b>Days.</b> {prog.daysPerWeek} a week, for {prog.weeks} weeks.</p>
+                <p><b>Week.</b> {prog.split}</p>
+                <p><b>Formats.</b> {(prog.formats ?? []).join(', ')}</p>
+                <p><b>Progression.</b> {prog.progression}</p>
+                <p><b>Deload.</b> {prog.deloadNote}</p>
+                <button className="primary" data-testid="use-program" onClick={() => {
+                  const days = defaultTrainingDays(prog.daysPerWeek);
+                  set({ programId: prog.id, goal: prog.goal, daysPerWeek: prog.daysPerWeek, trainingDays: days, sessionMinutes: 50, preferredTypes: prog.formats });
+                  setDetail(null);
+                }}>Use this program</button>
+              </div>
+            );
+          })()}
+        </Sheet>
+      )}
       {DATA.programs.find(p => p.id === profile.programId)?.countBackFromEvent && <div className="field">Event date<input type="date" value={profile.eventDate ?? ''} onChange={e => set({ eventDate: e.target.value })} /></div>}
       <PlanFields p={profile} set={patch => set(patch)} />
       {week && week.signature !== settingsKey(profile) && <button className="primary" onClick={() => { setWeek(regenerateRemaining(week, DATA, profile, state, todayDate())); }}>Rebuild the rest of this week</button>}
@@ -170,6 +221,57 @@ function Training() {
         </select>
       </div>
       {state.weightLog?.length ? <p className="small muted">Weight log: {state.weightLog.length} entries</p> : null}
+    </div>
+  );
+}
+
+function Equipment() {
+  const { profile, setProfile, week, setWeek, state, go, toast } = useApp();
+  const [bell, setBell] = useState('');
+  const [dumb, setDumb] = useState('');
+  const [kbBag, setKbBag] = useState('');
+  function save(next: Profile, note: string) {
+    setProfile(next);
+    if (week) setWeek(regenerateRemaining(week, DATA, next, state, todayDate()));
+    toast({ text: note });
+  }
+  const machines = profile.machines ?? [];
+  function toggleMachine(name: string) {
+    const next = machines.includes(name) ? machines.filter(m => m !== name) : [...machines, name];
+    save({ ...profile, machines: next }, 'Your plan was updated');
+  }
+  return (
+    <div data-testid="equipment">
+      <div className="top"><button className="back" aria-label="Back" onClick={() => go({ name: 'profile' })}><IconBack /></button><h1>Equipment</h1></div>
+      <p className="note">Tap what you own. Add every weight you actually have. The plan only uses these.</p>
+      <button className={`card ${profile.bodyweightOnly ? 'on' : ''}`} style={{ width: '100%', textAlign: 'left', color: 'inherit' }} onClick={() => save({ ...profile, bodyweightOnly: !profile.bodyweightOnly }, 'Your plan was updated')}>
+        <b>Bodyweight only</b><div className="small muted">{profile.bodyweightOnly ? 'On. Loaded moves stay out.' : 'Off. Bags and bells can be programmed.'}</div>
+      </button>
+      <div className="h3">Sandbag</div>
+      <div className="chips">{[20, 40, 50, 60, 80, 100].map(w => {
+        const on = profile.bags.some(b => b.weight === w);
+        return <button key={w} className={on ? 'on' : ''} onClick={() => {
+          const bags = on ? profile.bags.filter(b => b.weight !== w) : [...profile.bags, { id: newId(), name: 'Sandbag', weight: w, handles: true, adjustable: false }];
+          save({ ...profile, bags }, 'Your plan was updated');
+        }}>{w} {profile.units}</button>;
+      })}</div>
+      <div className="h3">Kettlebell sandbag</div>
+      <div className="row"><input inputMode="decimal" type="number" value={kbBag} placeholder={profile.units} onChange={e => setKbBag(e.target.value)} /><button className="ghost" onClick={() => { const w = Number(kbBag); if (w > 0) save({ ...profile, kbSandbags: [...(profile.kbSandbags ?? []), { id: newId(), weight: w }] }, 'Your plan was updated'); setKbBag(''); }}>Add</button></div>
+      <div className="chips">{(profile.kbSandbags ?? []).map(k => <button key={k.id} className="on" onClick={() => save({ ...profile, kbSandbags: (profile.kbSandbags ?? []).filter(x => x.id !== k.id) }, 'Your plan was updated')}>{k.weight} {profile.units}</button>)}</div>
+      <div className="h3">Kettlebells</div>
+      <div className="row"><input inputMode="decimal" type="number" value={bell} placeholder={profile.units} onChange={e => setBell(e.target.value)} /><button className="ghost" data-testid="add-bell" onClick={() => { const w = Number(bell); if (w > 0) save({ ...profile, kettlebells: [...profile.kettlebells, { id: newId(), weight: w }] }, 'Your plan was updated'); setBell(''); }}>Add</button></div>
+      <div className="chips">{profile.kettlebells.map(k => <button key={k.id} className="on" onClick={() => save({ ...profile, kettlebells: profile.kettlebells.filter(x => x.id !== k.id) }, 'Your plan was updated')}>{k.weight} {profile.units}</button>)}</div>
+      <div className="h3">Dumbbells</div>
+      <div className="row"><input inputMode="decimal" type="number" value={dumb} placeholder={profile.units} onChange={e => setDumb(e.target.value)} /><button className="ghost" onClick={() => { const w = Number(dumb); if (w > 0) save({ ...profile, dumbbells: [...(profile.dumbbells ?? []), { id: newId(), weight: w }] }, 'Your plan was updated'); setDumb(''); }}>Add</button></div>
+      <div className="chips">{(profile.dumbbells ?? []).map(k => <button key={k.id} className="on" onClick={() => save({ ...profile, dumbbells: (profile.dumbbells ?? []).filter(x => x.id !== k.id) }, 'Your plan was updated')}>{k.weight} {profile.units}</button>)}</div>
+      <div className="h3">Also</div>
+      <div className="chips">
+        <button className={profile.pullupBar ? 'on' : ''} onClick={() => save({ ...profile, pullupBar: !profile.pullupBar }, 'Your plan was updated')}>Pull-up bar</button>
+        <button className={profile.bands ? 'on' : ''} onClick={() => save({ ...profile, bands: !profile.bands }, 'Your plan was updated')}>Bands</button>
+        <button className={profile.plyoBox ? 'on' : ''} onClick={() => save({ ...profile, plyoBox: !profile.plyoBox }, 'Your plan was updated')}>Box</button>
+        {['Rower', 'Bike', 'Runner'].map(name => <button key={name} className={machines.includes(name) ? 'on' : ''} onClick={() => toggleMachine(name)}>{name}</button>)}
+      </div>
+      <button className="linkish" onClick={() => go({ name: 'profile', section: 'gear' })}>Edit sandbag names and adjustable fills</button>
     </div>
   );
 }

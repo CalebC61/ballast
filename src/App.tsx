@@ -101,7 +101,7 @@ export default function App() {
 
   return (
     <AppProvider value={{ profile, setProfile: setKnownProfile, state, setState, today, setToday, run, setRun, week, setWeek, route, go, back, clock, toast: t => setToast(t) }}>
-      <div className="app">
+      <div className={`app ${showNav ? 'has-nav' : 'has-dock'}`}>
         <GpsTracker />
         <div className="pad">
           <RunBanner />

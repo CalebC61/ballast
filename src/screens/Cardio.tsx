@@ -15,7 +15,10 @@ import { Discard } from './Discard';
 
 const LABEL: Record<RunKind, string> = { run: 'Run', jog: 'Jog', ruck: 'Ruck', hiit: 'Intervals' };
 
-function CardioPlan({ kind, date, format, setFormat, onStart }: { kind: RunKind; date: string; format: 'tabata' | 'emom' | '30'; setFormat: (f: 'tabata' | 'emom' | '30') => void; onStart: () => void }) {
+function CardioPlan({ kind, date, format, setFormat, work, rest, rounds, setWork, setRest, setRounds, onStart }: {
+  kind: RunKind; date: string; format: 'tabata' | 'emom' | '30'; setFormat: (f: 'tabata' | 'emom' | '30') => void;
+  work: number; rest: number; rounds: number; setWork: (n: number) => void; setRest: (n: number) => void; setRounds: (n: number) => void; onStart: () => void;
+}) {
   const { profile, state, week } = useApp();
   const day = week?.days.find(d => d.date === date);
   const rx = ruckPrescription(profile);
@@ -42,6 +45,13 @@ function CardioPlan({ kind, date, format, setFormat, onStart }: { kind: RunKind;
           <button className={format === '30' ? 'on' : ''} onClick={() => setFormat('30')}>30/30</button>
         </div>
       )}
+      {kind === 'hiit' && (
+        <div className="card" data-testid="interval-editor">
+          <div className="between"><span>Work</span><b data-testid="interval-work">{work}s</b><button type="button" onClick={() => setWork(Math.max(10, work - 5))}>-</button><button type="button" onClick={() => setWork(work + 5)}>+</button></div>
+          <div className="between"><span>Rest</span><b data-testid="interval-rest">{rest}s</b><button type="button" onClick={() => setRest(Math.max(0, rest - 5))}>-</button><button type="button" onClick={() => setRest(rest + 5)}>+</button></div>
+          <div className="between"><span>Rounds</span><b data-testid="interval-rounds">{rounds}</b><button type="button" onClick={() => setRounds(Math.max(1, rounds - 1))}>-</button><button type="button" onClick={() => setRounds(rounds + 1)}>+</button></div>
+        </div>
+      )}
       {dose?.note && <p className="note">{dose.note}</p>}
       <p className="note">Route: stay on a loop you know. Pause if you need to cross a road. The watch starts only from the button below.</p>
       <div className="dock">
@@ -57,6 +67,9 @@ export function Cardio() {
   const planDate = route.name === 'cardio' && route.date ? route.date : todayDate();
   const fromPlan = route.name === 'cardio' && !!route.date;
   const [format, setFormat] = useState<'tabata' | 'emom' | '30'>('tabata');
+  const [work, setWork] = useState(20);
+  const [restSec, setRestSec] = useState(10);
+  const [rounds, setRounds] = useState(8);
   const [more, setMore] = useState(false);
   const now = useNow(!!run && !run.pauseAt);
   const elapsed = run ? runElapsed(run, now) : 0;
@@ -77,7 +90,7 @@ export function Cardio() {
     const { rx, dose, owned, dayMin } = planFor(kind);
     if (kind === 'ruck' && rx.pack) toast({ text: 'No bag you own is under a third of your bodyweight. Use a pack at the suggested weight.' });
     const plannedMin = dose?.minutes ?? dayMin;
-    const cfg = kind !== 'hiit' ? null : format === 'emom' ? clockFor('emom', plannedMin) : format === '30' ? { mode: 'interval' as const, minutes: plannedMin, work: 30, rest: 30, rounds: Math.max(4, Math.round(plannedMin)) } : clockFor('tabata', plannedMin);
+    const cfg = kind !== 'hiit' ? null : format === 'emom' ? { ...clockFor('emom', plannedMin), window: 60 } : format === '30' ? { mode: 'interval' as const, minutes: Math.max(1, Math.round((work + restSec) * rounds / 60)), work, rest: restSec, rounds } : { mode: 'tabata' as const, minutes: Math.max(1, Math.round((work + restSec) * rounds / 60)), work, rest: restSec, rounds, ready: 10 };
     const minutes = cfg ? Math.max(1, Math.round(cfg.minutes)) : plannedMin;
     setRun(startRun(kind, Date.now(), {
       minutes, meters: dose?.distanceM,
@@ -104,7 +117,7 @@ export function Cardio() {
       go({ name: 'train' });
       return;
     }
-    const minutes = Math.max(1, Math.round(seconds / 60));
+    const minutes = Math.max(0, Math.round(seconds / 60));
     const kcal = kcalFor(minutes, profile.bodyweight, profile.units, run.kind === 'hiit' ? 'hiit' : run.kind);
     const id = newId();
     const when = run.planned && run.date ? run.date : todayDate();
@@ -150,7 +163,7 @@ export function Cardio() {
           ))}
         </div>
       )}
-      {!run && planned && <CardioPlan kind={planned} date={planDate} format={format} setFormat={setFormat} onStart={() => start(planned)} />}
+      {!run && planned && <CardioPlan kind={planned} date={planDate} format={format} setFormat={f => { setFormat(f); if (f === 'tabata') { setWork(20); setRestSec(10); setRounds(8); } if (f === '30') { setWork(30); setRestSec(30); setRounds(10); } if (f === 'emom') { setWork(40); setRestSec(20); setRounds(10); } }} work={work} rest={restSec} rounds={rounds} setWork={setWork} setRest={setRestSec} setRounds={setRounds} onStart={() => start(planned)} />}
       {run && (
         <>
           {run.aimMin ? <p className="note">Aim for about {run.aimMin} min{run.aimM ? ` · ${formatDist(run.aimM, profile.units)}` : ''}.</p> : null}

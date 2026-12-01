@@ -50,6 +50,19 @@ A generated day should read like a person wrote it. The warm-up uses the same pa
 
 Starting a preset or a custom workout is what replaces that day in the week. Discard puts the original week back. Only later days that would repeat lower-body work, or the same main muscle inside two days, move. Logged days stay as they were, and a moved day says "Week adjusted".
 
+## Programs
+
+Six programs sit on the same engine. A day is a short warm-up, one or two main lifts, one accessory superset or a short conditioning piece, and a finisher only when the minutes allow. About 50 minutes is the default length [S56, S58, S54]. Load steps about 10% [S24]. Run volume rises about 10% and never more than 30% [S18, S19]. Ruck load stays under a third of bodyweight, and distance goes up before load [S41, S53]. A lighter week lands every 4–6 weeks and cuts volume to about two thirds [S22, S23]. Hard conditioning stays at or under 20 minutes [S54]. The plan only uses equipment the person owns.
+
+- **Foundation.** Three days, eight weeks. For someone new to the sandbag. Strength, a short conditioner, strength. Deload on week 5. [S4, S24, S55]
+- **Hyrox.** Four days, twelve weeks, counted back from the event. Intervals, strength, an easy run, race stations. About half the week is running, which is what predicted finish time in the one peer-reviewed HYROX study [S10]. Deload every fourth week. [S9, S13]
+- **Sandbag Strength.** Four days, eight weeks. Heavy sandbag and kettlebell-sandbag lifting. Two strength days, an easy day, then strength. Deload on week 5. [S24, S34]
+- **Ruck Ready.** Four days, eight weeks. Strength around a long ruck. Distance before load, pack under bodyweight / 3. Deload on week 5. [S41, S52, S53]
+- **Engine.** Four days, eight weeks. EMOM, AMRAP, intervals, and Tabata, each piece 10–20 minutes. Deload on week 5. [S5, S39, S54]
+- **Hybrid Athlete.** Four days, eight weeks. Strength before the harder run, then easy miles. Same-session running blunts explosive strength a little, so the lift comes first [S13, S15, S16]. Deload on week 5.
+
+Switching programs rebuilds the days that have not been logged. Finished days stay as they were. [design]
+
 ## Where the evidence is thin
 
 Sandbag-specific set and rest numbers, the exact 5- and 6-day orders, deload cadence by level, the time-model seconds per rep, 80/20 for recreational athletes, and ruck frequency (Army vs GORUCK disagree). Those are marked [design] in the engine spec. The app should not claim they are proven.

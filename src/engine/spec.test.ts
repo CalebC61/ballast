@@ -163,11 +163,19 @@ describe('run, ruck, deload, load step', () => {
       expect(ratio).toBeLessThanOrEqual((ps.bigJump ? 1.15 : 1.1) + 1e-9);
     }
   });
-  it('still puts a pull, a carry, and core in a strength day, and an easy day on a 4-day week', () => {
+  it('keeps a strength day small and warmed up, and an easy day on a 4-day week', () => {
     const session = buildPlanned(DATA, prof({ daysPerWeek: 4 }), empty(), { date: '2026-11-02', minutes: 45, code: 'S' });
-    const pats = session.items.map(i => exById(DATA, i.exerciseId)?.pattern);
-    for (const m of ['pull', 'carry', 'core']) expect(pats).toContain(m);
+    const work = session.blocks.filter(b => b.kind === 'main' || b.kind === 'finisher').flatMap(b => b.exercises);
+    expect(work.length).toBeGreaterThan(0);
+    expect(work.length).toBeLessThanOrEqual(6);
+    expect(session.blocks.find(b => b.kind === 'warmup')?.exercises.length).toBeGreaterThan(0);
+    const short = buildPlanned(DATA, prof(), empty(), { date: '2026-11-02', minutes: 30, code: 'S' });
+    expect(short.blocks.filter(b => b.kind === 'main' || b.kind === 'finisher').flatMap(b => b.exercises).length).toBeLessThanOrEqual(4);
+    expect(modelMinutes(session)).toBeGreaterThan(modelMinutes(short) + 8);
     const week = buildWeekPlan(prof({ daysPerWeek: 4, goal: 'general' }), '2026-11-04');
     expect(week.days.some(d => d.kind === 'E' || d.kind === 'R')).toBe(true);
+    const three = buildWeekPlan(prof({ daysPerWeek: 3, goal: 'general' }), '2026-11-04').days.filter(d => d.kind !== 'X');
+    const five = buildWeekPlan(prof({ daysPerWeek: 5, goal: 'general' }), '2026-11-04').days.filter(d => d.kind !== 'X');
+    expect(five.length).toBeGreaterThan(three.length);
   });
 });

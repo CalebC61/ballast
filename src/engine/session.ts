@@ -12,6 +12,8 @@ export interface BuildOpts { date: string; readiness: Readiness; minutes: number
 export function isEligible(ex: Exercise, p: Profile, st: AppState, date: string, readiness: Readiness, exclude: string[]): boolean {
   if (p.excluded.includes(ex.id) || exclude.includes(ex.id)) return false;
   const until = st.paused[ex.id]; if (until && date < until) return false;
+  if (p.bodyweightOnly && ex.usesBag) return false;
+  if (ex.equipment === 'kettlebell' && !(p.kettlebells ?? []).some(k => k.weight > 0)) return false;
   if (ex.usesBag && ownedEquipment(p, ex.needsHandles).length === 0) return false;
   if (readiness === 'beat' && ex.ballistic) return false;
   // Guardrail 5: advanced ballistic/overhead moves locked until unlocked or an easier rung of the same ladder is logged.
@@ -112,9 +114,10 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
     else if (kind === 'pair') { arg.split('+').forEach((pat, i) => { const it = pickFromPattern(pat, i ? 'pair2' : 'pair'); if (it) items.push(it); }); }
     else { const it = pickFromPattern(kind, kind); if (it) items.push(it); }
   }
-  // Guardrail 6: weekly pull + carry + anti-rotation
-  const has = (pat: string) => items.some(i => exById(d, i.exerciseId)?.pattern === pat) || (weekly[pat] ?? 0) > 0;
-  if (kind === 'full') for (const must of ['pull', 'carry', 'core']) if (!has(must)) { const it = pickFromPattern(must, must); if (it) { it.reasons.push('WEEKLY_MUST'); items.push(it); } }
+  // One or two main lifts, then a single accessory pair. Extra weekly moves used to pile on.
+  const shaped = focusWork(items, o.minutes, kind);
+  items.length = 0;
+  items.push(...shaped);
 
   if (kind === 'wod' && o.minutes >= 40 && !o.bare) {
     const primers = o.minutes >= 80 ? ['squat', 'pull', 'hinge', 'core'] : o.minutes >= 55 ? ['squat', 'pull', 'hinge'] : ['squat', 'pull'];
@@ -136,7 +139,12 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
     finisher = buildFinisher(d, p, st, o, chosen, used, r, prog.id === 'hybrid', 4);
     const room = Math.max(8, o.minutes - (o.minutes >= 40 ? 18 : 10));
     finisher.minutes = Math.min(metconMinutes(finisher.formatId), o.formatId ? Math.max(8, o.minutes - 8) : Math.max(8, Math.min(finisher.formatId === 'tabata' ? finisher.minutes : 20, room)));
-  } else if (tmpl.slots.includes('finisher')) finisher = buildFinisher(d, p, st, o, tmpl.finisherFormats[Math.floor(r() * tmpl.finisherFormats.length)], used, r, prog.id === 'hybrid');
+  } else if (o.minutes >= 40 && tmpl.slots.includes('finisher')) finisher = buildFinisher(d, p, st, o, tmpl.finisherFormats[Math.floor(r() * tmpl.finisherFormats.length)], used, r, prog.id === 'hybrid', o.minutes >= 50 ? 3 : 2);
+  if (finisher && kind !== 'wod') {
+    const room = moveCap(o.minutes) - items.length;
+    finisher.items = finisher.items.slice(0, Math.max(0, room));
+    if (!finisher.items.length) finisher = undefined;
+  }
 
   // fit time: warmup 5 + items + finisher; drop finisher, then pair, never anchor
   const est = () => 5 + items.reduce((s, i) => s + i.sets * 2, 0) + (finisher?.minutes ?? 0);
@@ -177,7 +185,56 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
   }
   for (const b of fitted.blocks) for (const ex of b.exercises) ex.load = ownedOrNone(p, ex.load);
   fitted.why = coachNote(fitted, st);
-  return fitted;
+  return ensureWarmup(d, p, fitted);
+}
+
+/** How many working moves a session of this length should carry. Warm-up is extra. */
+export function moveCap(minutes: number) {
+  if (minutes < 35) return 4;
+  if (minutes < 50) return 6;
+  return 7;
+}
+
+/** Keep a day to one style: two straight lifts and one accessory pair, fewer when time is short. */
+export function focusWork(items: SessionItem[], minutes: number, kind: SessionKind): SessionItem[] {
+  if (kind === 'wod') return items.slice(0, Math.min(2, moveCap(minutes)));
+  const reserve = minutes >= 50 ? 3 : minutes >= 40 ? 2 : 0;
+  const cap = Math.max(3, moveCap(minutes) - reserve);
+  const main = items.filter(i => i.anchor || i.slot === 'primary' || i.slot === 'power').slice(0, 2);
+  const pair = items.filter(i => !main.includes(i) && (i.slot === 'pair' || i.slot === 'pair2')).slice(0, 2);
+  const rest = items.filter(i => !main.includes(i) && !pair.includes(i));
+  const out = [...main, ...pair];
+  for (const extra of rest) {
+    if (out.length >= cap) break;
+    out.push(extra);
+  }
+  return out.slice(0, cap);
+}
+
+export function ensureWarmup(d: Data, p: Profile, session: Session): Session {
+  let warm = session.blocks.find(b => b.kind === 'warmup');
+  if (!warm) {
+    warm = { id: 'warmup', kind: 'warmup', title: 'Warm-up', formatId: 'flow', formatName: 'Warm-up', summary: 'Easy', howTo: ['Easy pace. Get warm, not tired.'], clock: { mode: 'countup', minutes: 5 }, rounds: 2, exercises: [] };
+    session.blocks.unshift(warm);
+  }
+  const lead = session.items[0] ?? session.blocks.find(b => b.kind === 'main')?.exercises[0];
+  const pat = lead ? exById(d, lead.exerciseId)?.pattern : undefined;
+  const has = (pattern?: string) => !!pattern && warm!.exercises.some(e => exById(d, e.exerciseId)?.pattern === pattern);
+  if (pat && !has(pat)) {
+    const easy = d.exercises.find(e => e.pattern === pat && e.level <= 2 && !e.ballistic && e.id !== lead?.exerciseId) ?? exById(d, lead!.exerciseId);
+    if (easy) {
+      const light = easy.usesBag ? snapToBag(easy, startEliMax(p) * 0.35, p, d.factors) : null;
+      warm.exercises.unshift({ exerciseId: easy.id, name: easy.name, sets: 2, reps: [8, 8], dose: easy.dose, cue: easy.cue, load: light?.fits ? light.load : undefined });
+    }
+  }
+  if (warm.exercises.length < 2) {
+    const extra = d.exercises.find(e => e.level <= 1 && !e.ballistic && !warm!.exercises.some(x => x.exerciseId === e.id));
+    if (extra) warm.exercises.push({ exerciseId: extra.id, name: extra.name, sets: 2, reps: [8, 8], dose: extra.dose, cue: extra.cue });
+  }
+  for (const ex of warm.exercises) {
+    if (ex.sets < 2) { ex.sets = 2; ex.reps = [ex.reps[0] ?? 8, ex.reps[0] ?? 8]; }
+  }
+  return session;
 }
 
 function ownedOrNone(p: Profile, load: SessionItem['load']) {

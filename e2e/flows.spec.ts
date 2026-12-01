@@ -229,17 +229,22 @@ test('a custom leg day moves a later leg day and leaves a finished day alone', a
   await page.reload();
   const later = page.getByTestId('backup-later');
   if (await later.isVisible().catch(() => false)) await later.click();
-  await page.getByTestId('fab-add').click();
-  await page.getByRole('button', { name: 'Build', exact: true }).click();
-  await page.getByTestId('preset-full').click();
   await page.evaluate(() => {
-    const today = JSON.parse(localStorage.getItem('ballast.today') || '{}');
     const leg = { exerciseId: 'front_loaded_squat', name: 'Front-Loaded Squat', ladder: 'squat', sets: 8, reps: Array(8).fill(6), dose: 'reps', reasons: [], anchor: true, slot: 'primary' };
-    today.session.items[0] = { ...today.session.items[0], ...leg };
-    const main = today.session.blocks.find((b: { kind: string }) => b.kind === 'main');
-    if (main) main.exercises[0] = { ...main.exercises[0], ...leg, cue: '' };
+    const session = {
+      kind: 'full', date: '2026-12-01', dayName: 'Legs', programId: 'hybrid', blockName: 'Custom', week: 1, deload: false,
+      readiness: 'normal', minutes: 45, items: [leg], why: 'Squat is the anchor today. The warm-up matches that work.', reasons: [],
+      blocks: [{ id: 'm', kind: 'main', title: 'Part 1 · Strength', formatId: 'strength', formatName: 'Straight sets', summary: 'sets', howTo: ['Lift'], clock: { mode: 'rest', minutes: 2 }, exercises: [{ ...leg, cue: 'Sit.' }] }],
+    };
+    const today = { session, plan: session, results: {}, extraExclude: [], readiness: 'normal', minutes: 45, marks: {}, place: 'overview', origin: 'preset' };
     localStorage.setItem('ballast.today', JSON.stringify(today));
-    location.reload();
+    const week = JSON.parse(localStorage.getItem('ballast.week') || 'null');
+    const thu = week.days.find((d: { date: string }) => d.date === '2026-12-03');
+    thu.rest = false; thu.type = 'strength'; thu.session = { ...session, date: thu.date, dayName: 'Legs' }; thu.note = undefined;
+    const fri = week.days.find((d: { date: string }) => d.date === '2026-12-04');
+    fri.rest = false; fri.type = 'strength'; fri.session = { ...session, date: fri.date, dayName: 'Press', items: [{ ...leg, exerciseId: 'sandbag_floor_press', name: 'Floor Press', sets: 4, reps: [8, 8, 8, 8] }], blocks: [] };
+    localStorage.setItem('ballast.week', JSON.stringify(week));
+    location.assign('/?leg=1#overview');
   });
   const backup = page.getByTestId('backup-later');
   if (await backup.isVisible().catch(() => false)) await backup.click();
@@ -264,6 +269,8 @@ test('the week opens on today, and intervals are chosen before Start', async ({ 
   await page.getByRole('button', { name: 'Intervals' }).click();
   await expect(page.getByTestId('interval-formats')).toBeVisible();
   await page.getByRole('button', { name: 'EMOM' }).click();
+  await expect(page.getByTestId('interval-work')).toBeVisible();
+  await page.getByTestId('interval-editor').getByRole('button', { name: '+' }).first().click();
   await page.getByTestId('start-workout').click();
   await page.clock.fastForward(12_000);
   await expect(page.getByTestId('clock')).toHaveAttribute('data-phase', /ROUND/);
@@ -315,6 +322,7 @@ test('exercise detail edits sets, logs rest, and walks a superset', async ({ pag
   await expect(page.getByRole('button', { name: /40 reps/ })).toHaveCount(0);
   await page.getByText('Squat A', { exact: true }).click();
   await expect(page.getByTestId('exercise-detail')).toBeVisible();
+  await expect(page.getByTestId('demo-thumb').first()).toBeVisible();
   await expect(page.getByTestId('rest-pill')).toHaveText('Rest 02:00');
   await expect(page.getByTestId('pair-step')).toHaveText('A1 → A2');
   await page.getByTestId('reps-cell').first().click();
@@ -342,6 +350,21 @@ test('exercise detail edits sets, logs rest, and walks a superset', async ({ pag
   await expect(page.getByTestId('part-title')).toContainText('Superset');
   await expect(page.locator('[data-phase="REST"]')).toBeVisible();
   await expect(page.getByText('Warm-up', { exact: true })).toHaveCount(0);
+});
+
+test('a program card opens its detail before the week changes', async ({ page }) => {
+  await page.getByTestId('nav-profile').click();
+  await page.getByRole('button', { name: 'Training' }).click();
+  await expect(page.getByTestId('program-foundation')).toBeVisible();
+  await expect(page.getByTestId('program-hybrid')).toBeVisible();
+  await expect(page.getByTestId('program-sandbag')).toBeVisible();
+  await expect(page.getByTestId('program-ruckready')).toBeVisible();
+  await expect(page.getByTestId('program-engine')).toBeVisible();
+  await expect(page.getByTestId('program-athlete')).toBeVisible();
+  await page.getByTestId('program-foundation').click();
+  await expect(page.getByTestId('program-detail')).toContainText('Who it\'s for');
+  await page.getByTestId('use-program').click();
+  await expect(page.getByText('Your plan was updated')).toBeVisible();
 });
 
 test('the workout is still there after a reload', async ({ page }) => {

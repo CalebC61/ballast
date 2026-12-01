@@ -16,6 +16,12 @@ import { buildPreset } from '../presets';
 import { loggedDates } from '../week';
 import { Discard } from './Discard';
 
+function partLine(instruction: string, hint?: string) {
+  const text = instruction.replace(/\.\s*$/, '');
+  if (!hint || text.toLowerCase().includes(hint.toLowerCase())) return text;
+  return `${text} · ${hint}`;
+}
+
 function firstMain(session: Session) {
   const bi = session.blocks.findIndex(b => b.kind === 'main' && b.exercises.length);
   return bi < 0 ? null : { bi, ei: 0 };
@@ -118,7 +124,7 @@ export function Overview() {
             <div key={`${part.kind}-${part.title}-${part.blocks[0]?.bi ?? 0}`} className={part.kind === 'superset' ? 'block ss' : 'block'} data-testid="part">
               {part.kind === 'warmup' ? null : <div className="parthead" data-testid="part-title">{part.title}</div>}
               {part.kind === 'warmup' && <div className="between"><div className="parthead" data-testid="part-title">Warm-up</div><button className="linkish" onClick={() => setWarmOpen(false)}>Hide</button></div>}
-              <p className="partline" data-testid="part-instruction">{part.instruction.replace(/\.\s*$/, '')}{part.hint && !part.instruction.toLowerCase().includes(part.hint.toLowerCase()) ? <span className="parthint"> · {part.hint}</span> : null}</p>
+              <p className="partline" data-testid="part-instruction">{partLine(part.instruction, part.hint)}</p>
               {part.blocks.map(({ block, bi }) => {
                 const cards = block.exercises.map((ex, ei) => {
                 const idx = rows.findIndex(r => r.bi === bi && r.ei === ei);

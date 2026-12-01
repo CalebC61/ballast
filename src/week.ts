@@ -3,6 +3,7 @@ import { DATA, addDays, buildSession, daysBetween, weekStart, type AppState, typ
 import { legStreak, lowerHeavy, settleSession } from './engine/coach';
 import { sessionMuscles } from './plan';
 import { scheduledDeload } from './engine/deload';
+import { getProgram } from './engine/program';
 import { goalOf, hardCap, templateKinds } from './engine/weekplan';
 import { selectFormat } from './engine/select';
 import { CARDIO, defaultTrainingDays, preferredTypesOf, settingsSignature, trainingDaysOf } from './settings';
@@ -92,7 +93,8 @@ export function buildWeek(d: Data, p: Profile, state: AppState, anyDate: string)
   const baseMinutes = Math.min(90, Math.max(20, p.sessionMinutes || TIMING.defaultMinutes));
   const deload = scheduledDeload(p.experience, Math.max(1, Math.floor(daysBetween(p.startDate, start) / 7) + 1));
   const minutes = deload ? Math.max(20, Math.round(baseMinutes * 0.7)) : baseMinutes;
-  const kinds = templateKinds(goalOf(p), train.length).slice(0, train.length);
+  const prog = getProgram(d, p);
+  const kinds = (prog.splits?.[String(train.length)] ?? templateKinds(goalOf(p), train.length)).slice(0, train.length);
   let cond = kinds.filter(k => k === 'C' || k === 'I' || k === 'H').length;
   const cap = hardCap(p.experience, train.length);
   for (let i = kinds.length - 1; i >= 0 && cond > cap; i--) if (kinds[i] === 'H' || kinds[i] === 'I' || kinds[i] === 'C') { kinds[i] = 'E'; cond--; }
@@ -191,6 +193,25 @@ export function applyStartedWorkout(week: WeekPlan, session: Session, date: stri
     days[swap] = { ...a, date: b.date, weekday: b.weekday, note: 'Week adjusted' };
   }
   return { ...week, days };
+}
+
+/** Fresh exercises for one open day. Logged days and rest days stay put. */
+export function regenerateDay(week: WeekPlan, d: Data, p: Profile, state: AppState, date: string): WeekPlan {
+  const done = loggedDates(state);
+  return {
+    ...week,
+    days: week.days.map(day => {
+      if (day.date !== date || day.rest || done.has(day.date)) return day;
+      const minutes = day.minutes || p.sessionMinutes || 50;
+      const session = settleSession(seed => daySession(d, p, state, day.date, day.type, minutes, day.session?.code, seed + 1 + day.date.length), state);
+      return session ? { ...day, session, minutes: session.minutes } : day;
+    }),
+  };
+}
+
+/** Reshuffle every day that has not been logged. Days and goals stay. Finished days stay. */
+export function regenerateWeek(week: WeekPlan, d: Data, p: Profile, state: AppState): WeekPlan {
+  return week.days.reduce((next, day) => regenerateDay(next, d, p, state, day.date), week);
 }
 
 export function typeLabel(id: string) {

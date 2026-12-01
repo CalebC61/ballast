@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useApp } from '../ctx';
 import { DATA, exById } from '../engine';
 import { BodyFig, Ring } from '../icons';
-import { levelFromXp, logsThisWeek, muscleZone, patternMuscles, setsByMuscle, streakWeeks, totalXp, weekDates } from '../plan';
+import { fmtElapsed, levelFromXp, logsThisWeek, muscleZone, patternMuscles, setsByMuscle, streakWeeks, totalXp, weekDates } from '../plan';
+import { loggedDates } from '../week';
 import { Sheet } from '../ui';
 import { today as todayDate } from '../today';
 
@@ -15,7 +16,7 @@ export function Progress() {
   const xp = totalXp(state);
   const lvl = levelFromXp(xp);
   const days = weekDates(date);
-  const logged = new Set(state.log.map(l => l.date.slice(0, 10)));
+  const logged = loggedDates(state);
   const muscles = setsByMuscle(state, date);
   const latest = [...state.log].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
   const planned = week?.days.filter(d => !d.rest) ?? [];
@@ -55,7 +56,7 @@ export function Progress() {
       {latest.map(l => {
         const title = l.title || l.session?.dayName || l.offplan?.type || 'Workout';
         const detail = l.kind === 'offplan'
-          ? `${l.offplan?.minutes ?? 0} min${l.distanceM ? ` · ${(l.distanceM / (profile.units === 'kg' ? 1000 : 1609.344)).toFixed(2)} ${profile.units === 'kg' ? 'km' : 'mi'}` : ''}`
+          ? `${l.seconds != null && l.seconds < 60 ? fmtElapsed(l.seconds) : `${l.offplan?.minutes ?? 0} min`}${l.distanceM ? ` · ${(l.distanceM / (profile.units === 'kg' ? 1000 : 1609.344)).toFixed(2)} ${profile.units === 'kg' ? 'km' : 'mi'}` : ''}`
           : `${l.finisherScore ? `${l.finisherScore} · ` : ''}${l.session?.blockName ?? 'Session'} · ${l.session?.items.length ?? 0} exercises`;
         return (
           <button key={l.id} className="alt" onClick={() => go({ name: 'summary', id: l.id })}>

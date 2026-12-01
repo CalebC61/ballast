@@ -73,8 +73,12 @@ describe('session builder guardrails', () => {
     const adv = buildSession(d, prof({ experience: 3 }), { ...empty(), patterns: { power: { rung: 9, reps: [], missStreak: 0 } } }, { date: '2026-11-02', readiness: 'normal', minutes: 90 });
     for (const i of adv.items) { const e = ex(i.exerciseId); expect((e.ballistic || e.overhead) && e.level >= 3).toBe(false); }
   });
-  it('a week includes pull, carry and core', () => {
-    const pats = s.items.map(i => ex(i.exerciseId).pattern); for (const m of ['pull', 'carry', 'core']) expect(pats).toContain(m);
+  it('keeps a strength day warmed up and inside the move cap', () => {
+    const work = s.blocks.filter(b => b.kind === 'main' || b.kind === 'finisher').flatMap(b => b.exercises);
+    expect(s.blocks[0].kind).toBe('warmup');
+    expect(s.blocks[0].exercises.length).toBeGreaterThan(0);
+    expect(work.length).toBeGreaterThan(0);
+    expect(work.length).toBeLessThanOrEqual(7);
   });
   it('counts back from the event date (HYROX Phoenix)', () => {
     const prog = getProgram(d, prof());

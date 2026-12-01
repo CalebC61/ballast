@@ -1,5 +1,5 @@
 import { legCutFraction, LEG_PATTERNS } from './crosstalk';
-import { buildSession, exById, isEligible, type AppState, type Data, type Exercise, type Profile, type Readiness, type Session } from './engine';
+import { buildSession, ensureWarmup, exById, isEligible, type AppState, type Data, type Exercise, type Profile, type Readiness, type Session } from './engine';
 import { coachNote, settleSession } from './engine/coach';
 import { fitSession } from './engine/time';
 import { sessionFromPicks } from './plan';
@@ -39,6 +39,17 @@ function pick(d: Data, p: Profile, st: AppState, date: string, patterns: string[
   return chosen;
 }
 
+function pairTail(session: Session) {
+  const mains = session.blocks.filter(b => b.kind === 'main');
+  if (mains.length < 3) return;
+  const prev = mains[mains.length - 2];
+  const tail = mains[mains.length - 1];
+  prev.exercises.push(...tail.exercises);
+  prev.formatId = 'superset';
+  prev.formatName = 'Superset';
+  session.blocks = session.blocks.filter(b => b !== tail);
+}
+
 function matchWarmup(d: Data, session: Session) {
   const warm = session.blocks.find(b => b.kind === 'warmup');
   if (!warm) return;
@@ -58,7 +69,7 @@ function fullBody(d: Data, p: Profile, st: AppState, date: string, minutes: numb
   const used = new Set<string>();
   const push = seed % 2 === 0 ? ['hpress', 'vpress'] : ['vpress', 'hpress'];
   const trunk = seed % 2 === 0 ? ['carry', 'core'] : ['core', 'carry'];
-  const slots: string[][] = [['squat', 'lunge'], ['hinge'], push, ['pull'], trunk];
+  const slots: string[][] = [['squat', 'lunge'], ['hinge'], push, trunk];
   const chosen: Exercise[] = [];
   slots.forEach((patterns, i) => {
     const ex = pick(d, p, st, date, [patterns[0]], readiness, seed + i, used)
@@ -95,7 +106,8 @@ function fullBody(d: Data, p: Profile, st: AppState, date: string, minutes: numb
     }
   }
   matchWarmup(d, draft);
-  const fitted = fitSession(draft, minutes);
+  pairTail(draft);
+  const fitted = ensureWarmup(d, p, fitSession(draft, minutes));
   fitted.dayName = 'Full body';
   fitted.blockName = 'Full body';
   fitted.why = coachNote(fitted, st);
