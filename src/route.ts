@@ -15,7 +15,7 @@ export type Screen =
   | { name: 'share'; id?: string }
   | { name: 'cardio' }
   | { name: 'exercise'; id?: string }
-  | { name: 'manual' };
+  | { name: 'manual'; forDate?: string };
 
 const TABS: TabName[] = ['train', 'progress', 'feed', 'library', 'profile'];
 
@@ -48,7 +48,8 @@ export function fromHash(raw: string): Screen {
     case 'share': return { name: 'share', id };
     case 'cardio': return { name: 'cardio' };
     case 'exercise': return { name: 'exercise', id };
-    case 'manual': return { name: 'manual' };
+    case 'manual':
+    case 'build': return { name: 'manual', forDate: id };
     case 'add': return { name: 'train', sheet: true };
     case 'timer': return { name: 'cardio' };
     case 'log': return { name: 'feed' };
@@ -71,6 +72,7 @@ export function toHash(s: Screen): string {
     case 'summary': return s.id ? `#summary/${s.id}` : '#summary';
     case 'share': return s.id ? `#share/${s.id}` : '#share';
     case 'exercise': return s.id ? `#exercise/${s.id}` : '#exercise';
+    case 'manual': return s.forDate ? `#build/${s.forDate}` : '#build';
     default: return `#${s.name}`;
   }
 }

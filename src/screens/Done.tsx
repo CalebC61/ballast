@@ -58,8 +58,6 @@ export function Save() {
         <div className="stat"><span>Sets</span><b>{stats.logged}</b></div>
       </div>
       <div className="card">
-        <div className="between disabled"><span>Sync with Health</span><span>On this phone only</span></div>
-        <hr className="sep" />
         <label className="between">Save as favourite<input className="checky" type="checkbox" checked={fav} onChange={e => setFav(e.target.checked)} /></label>
       </div>
       {confirmEmpty && <p className="warn">No sets logged. Saving this won't move your training forward.</p>}

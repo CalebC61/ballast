@@ -3,7 +3,7 @@ import { buildBlocks } from './blocks';
 import { addDays, daysBetween, eli, exById, hashSeed, rng, snapToBag } from './core';
 import { getProgram, programPosition, weekStart } from './program';
 
-export interface BuildOpts { date: string; readiness: Readiness; minutes: number; swaps?: Record<string, string>; extraExclude?: string[]; kind?: SessionKind }
+export interface BuildOpts { date: string; readiness: Readiness; minutes: number; swaps?: Record<string, string>; extraExclude?: string[]; kind?: SessionKind; formatId?: string }
 
 export function isEligible(ex: Exercise, p: Profile, st: AppState, date: string, readiness: Readiness, exclude: string[]): boolean {
   if (p.excluded.includes(ex.id) || exclude.includes(ex.id)) return false;
@@ -109,8 +109,9 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
   let finisher: Finisher | undefined;
   if (kind === 'wod') {
     const wodFormats = ['emom', 'amrap', 'fortime', 'tabata', ...tmpl.finisherFormats.filter(f => !['emom', 'amrap', 'fortime', 'tabata'].includes(f))];
-    finisher = buildFinisher(d, p, st, o, wodFormats[Math.floor(r() * wodFormats.length)], used, r, prog.id === 'hybrid', 4);
-    finisher.minutes = Math.max(8, Math.min(finisher.formatId === 'tabata' ? finisher.minutes : 25, o.minutes - 10));
+    const chosen = o.formatId && d.formats.some(f => f.id === o.formatId) ? o.formatId : wodFormats[Math.floor(r() * wodFormats.length)];
+    finisher = buildFinisher(d, p, st, o, chosen, used, r, prog.id === 'hybrid', 4);
+    finisher.minutes = o.formatId ? Math.max(8, o.minutes - 8) : Math.max(8, Math.min(finisher.formatId === 'tabata' ? finisher.minutes : 25, o.minutes - 10));
   } else if (tmpl.slots.includes('finisher')) finisher = buildFinisher(d, p, st, o, tmpl.finisherFormats[Math.floor(r() * tmpl.finisherFormats.length)], used, r, prog.id === 'hybrid');
 
   // fit time: warmup 5 + items + finisher; drop finisher, then pair, never anchor

@@ -1,51 +1,45 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../ctx';
-import { DATA, buildSession, clockFor, exById, type Readiness, type Session, type SessionKind } from '../engine';
+import { DATA, buildSession, clockFor, exById, weekStart } from '../engine';
 import { Glyph, IconGear, Mark, Ring } from '../icons';
-import { countWork, muscleLine, readinessScore, trainedDays } from '../plan';
+import { countWork, muscleLine, readinessScore, sessionFromPicks } from '../plan';
 import { today as todayDate, type RunKind } from '../today';
 import { Sheet } from '../ui';
+import { buildWeek, loggedDates, preferredTypesOf, regenerateRemaining, settingsKey, typeLabel, type WeekDayPlan } from '../week';
 
-function safeSession(fn: () => Session): Session | null {
-  try { return fn(); } catch { return null; }
-}
+const DAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export function Train() {
-  const { profile, state, today, setToday, run, setRun, go, route, clock } = useApp();
+  const { profile, state, today, setToday, run, setRun, week, setWeek, go, route, clock, toast } = useApp();
   const [genOpen, setGenOpen] = useState(false);
-  const date = todayDate();
-  const [feel, setFeel] = useState<Readiness>('normal');
+  const [feel, setFeel] = useState<'fresh' | 'normal' | 'beat'>('normal');
   const [mins, setMins] = useState(profile.sessionMinutes);
-  const [kind, setKind] = useState<SessionKind>('full');
+  const [kind, setKind] = useState<'full' | 'wod'>('full');
+  const date = todayDate();
+  const scroller = useRef<HTMLDivElement>(null);
+  const [idx, setIdx] = useState(() => Math.max(0, (new Date(date + 'T12:00:00').getDay() + 6) % 7));
   const ready = readinessScore(state, date);
-  const goal = Math.max(1, profile.daysPerWeek || 1);
-  const done = Math.min(goal, trainedDays(state, date));
-  const options = useMemo(() => {
-    const full = safeSession(() => buildSession(DATA, profile, state, { date, readiness: 'normal', minutes: profile.sessionMinutes, kind: 'full' }));
-    const wod = safeSession(() => buildSession(DATA, profile, state, { date, readiness: 'normal', minutes: Math.min(30, profile.sessionMinutes), kind: 'wod' }));
-    const short = safeSession(() => buildSession(DATA, profile, state, { date, readiness: 'fresh', minutes: Math.min(25, profile.sessionMinutes), kind: 'full' }));
-    const list = [full, wod, short].filter((s): s is Session => !!s);
-    const seen = new Set<string>();
-    return list.filter(s => {
-      const id = `${s.kind}|${s.dayName}|${s.minutes}|${s.items.map(i => i.exerciseId).join()}`;
-      if (seen.has(id)) return false;
-      seen.add(id);
-      return true;
-    });
-  }, [profile, state, date]);
-  const resume = !!(today?.startedAt && today.session.date === date);
-  const hero = resume ? today.session : options[0];
+  const doneSet = loggedDates(state);
 
-  function open(session: Session) {
-    if (resume && session !== today?.session) {
-      if (!confirm('Replace the workout that is already in progress?')) return;
-    }
-    if (!(resume && session === today?.session)) {
-      setToday({ session, results: {}, extraExclude: [], readiness: session.readiness, minutes: session.minutes, kind: session.kind, marks: {}, notes: {} });
-    }
-    go(resume && session === today?.session ? { name: 'active' } : { name: 'overview' });
+  useEffect(() => {
+    const ws = weekStart(date);
+    if (!week || week.weekStart !== ws) setWeek(buildWeek(DATA, profile, state, date));
+  }, [date, week, profile, state, setWeek]);
+
+  const dirty = !!week && week.signature !== settingsKey(profile);
+  const day = week?.days[idx];
+
+  function show(i: number) {
+    setIdx(i);
+    const node = scroller.current?.children[i] as HTMLElement | undefined;
+    node?.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
   }
-
+  function onScroll() {
+    const el = scroller.current;
+    if (!el || !el.clientWidth) return;
+    const i = Math.round(el.scrollLeft / el.clientWidth);
+    if (i >= 0 && i <= 6) setIdx(i);
+  }
   function begin(kind: RunKind) {
     if (run) { go({ name: 'cardio' }); return; }
     const ruck = profile.bags.find(b => b.weight > 0)?.weight ?? 0;
@@ -53,14 +47,30 @@ export function Train() {
     if (kind === 'hiit') clock.start(clockFor('tabata', 4), 'Tabata');
     go({ name: 'cardio' });
   }
-
-  function generate() {
-    const session = safeSession(() => buildSession(DATA, profile, state, { date, readiness: feel, minutes: Math.max(15, mins || profile.sessionMinutes), kind }));
-    if (!session) return;
-    if (resume && !confirm('Replace the workout that is already in progress?')) return;
-    setToday({ session, results: {}, extraExclude: [], readiness: feel, minutes: session.minutes, kind, marks: {}, notes: {} });
-    go({ name: 'overview' });
+  function openSession(session: NonNullable<WeekDayPlan['session']>, plannedDate: string) {
+    const same = !!today?.startedAt && today.session.date === plannedDate && today.session.dayName === session.dayName;
+    if (today?.startedAt && !same && !confirm('Replace the workout already in progress?')) return;
+    if (!same) setToday({ session: { ...session, date: plannedDate }, results: {}, extraExclude: [], readiness: 'normal', minutes: session.minutes, kind: session.kind, marks: {} });
+    go(same ? { name: 'active' } : { name: 'overview' });
   }
+  function openDay(d: WeekDayPlan) {
+    const log = state.log.find(l => l.date === d.date);
+    if (log) { go({ name: 'summary', id: log.id }); return; }
+    if (d.type === 'run' || d.type === 'jog' || d.type === 'ruck') { begin(d.type); return; }
+    if (d.session) openSession(d.session, d.date);
+  }
+  function different(d: WeekDayPlan) {
+    if (doneSet.has(d.date) || !week) return;
+    const types = preferredTypesOf(profile);
+    const next = types[(types.indexOf(d.type) + 1 + types.length) % types.length];
+    const session = next === 'run' || next === 'jog' || next === 'ruck' ? undefined : buildSession(DATA, profile, state, { date: d.date, readiness: 'normal', minutes: profile.sessionMinutes, kind: next === 'strength' ? 'full' : 'wod', formatId: next === 'strength' ? undefined : next });
+    if (session && next !== 'strength') { const label = typeLabel(next); session.dayName = label; }
+    setWeek({ ...week, days: week.days.map(x => x.date === d.date ? { ...x, type: next, session, minutes: profile.sessionMinutes } : x) });
+    toast({ text: `Switched to ${typeLabel(next)}` });
+  }
+
+  const doneCount = week?.days.filter(d => doneSet.has(d.date) && !d.rest).length ?? 0;
+  const goal = week?.days.filter(d => !d.rest).length ?? profile.daysPerWeek;
 
   return (
     <div>
@@ -70,46 +80,63 @@ export function Train() {
         <span className="grow" />
         <button className="iconbtn" aria-label="Profile" onClick={() => go({ name: 'profile' })}><IconGear /></button>
       </div>
-      <div className="week" data-testid="week-bar">
-        <div className="label"><span>{done} of {goal} completed this week</span></div>
-        <div className="segs">{Array.from({ length: goal }, (_, i) => <i key={i} className={i < done ? 'on' : ''} />)}</div>
-      </div>
-      {!hero && <div className="card"><p>Add a body weight and at least one sandbag in Profile, then Ballast can build a session.</p><button className="primary" onClick={() => go({ name: 'profile' })}>Open profile</button></div>}
-      {hero && (
-        <div className="carousel">
-          {[hero].map(s => {
-            const anchor = s.items.find(i => i.anchor) ?? s.items[0];
-            const pat = anchor ? exById(DATA, anchor.exerciseId)?.pattern : 'squat';
-            const work = countWork(s);
-            return (
-              <button key={`${s.kind}-${s.dayName}-${s.minutes}`} className="hero" onClick={() => open(s)}>
-                <div className="hero-media">
-                  <span className="badge">{resume && s === hero ? 'IN PROGRESS' : 'NEXT WORKOUT'}</span>
-                  <Glyph pattern={pat} size={96} />
-                </div>
-                <div className="hero-body">
-                  <h2>{s.dayName}</h2>
-                  <div className="muted">{muscleLine(s)}</div>
-                  <div className="meta">{s.minutes} min · {work.exercises} exercises · {work.sets} sets{s.deload ? ' · deload' : ''}</div>
-                  <div className="ready"><Ring value={ready.score} size={42} /><div><b>{ready.label}</b><div className="small muted">{DATA.programs.find(p => p.id === s.programId)?.name} · {s.blockName}</div></div></div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      )}
-      {!!options.length && <div className="h3">Feeling like something different?</div>}
-      {options.filter(s => s !== hero).map(s => {
-        const anchor = s.items.find(i => i.anchor) ?? s.items[0];
-        const pat = anchor ? exById(DATA, anchor.exerciseId)?.pattern : 'complex';
-        const work = countWork(s);
-        return (
-          <button key={`alt-${s.kind}-${s.minutes}`} className="alt" onClick={() => open(s)}>
-            <Glyph pattern={pat} size={52} />
-            <div><b>{s.kind === 'wod' ? 'Conditioning' : s.dayName}</b><span className="small muted">{muscleLine(s, 3)} · {work.exercises} exercises · {s.minutes} min</span></div>
+      <div className="small muted">{doneCount} of {goal} done</div>
+      <div className="daybar" data-testid="week-bar">
+        {week?.days.map((d, i) => (
+          <button key={d.date} className={i === idx ? 'sel' : ''} onClick={() => show(i)}>
+            {DAY[i].slice(0, 1)}
+            <i className={doneSet.has(d.date) && !d.rest ? 'on' : d.rest ? '' : 'left'} />
           </button>
-        );
-      })}
+        ))}
+      </div>
+      {dirty && (
+        <button className="runban" onClick={() => week && setWeek(regenerateRemaining(week, DATA, profile, state, date))}>
+          <span>Settings changed</span><b>Rebuild open days</b>
+        </button>
+      )}
+      <div className="carousel" ref={scroller} onScroll={onScroll}>
+        {week?.days.map(d => {
+          const logged = doneSet.has(d.date);
+          const anchor = d.session?.items.find(i => i.anchor) ?? d.session?.items[0];
+          const pat = anchor ? exById(DATA, anchor.exerciseId)?.pattern : d.type === 'ruck' ? 'carry' : 'locomotion';
+          const work = d.session ? countWork(d.session) : null;
+          return (
+            <button key={d.date} className="hero" onClick={() => d.rest ? undefined : openDay(d)} disabled={d.rest}>
+              <div className="hero-media">
+                <span className="badge">{logged ? 'DONE' : d.rest ? 'REST' : d.date === date ? 'TODAY' : typeLabel(d.type).toUpperCase()}</span>
+                <Glyph pattern={d.rest ? 'core' : pat} size={120} />
+              </div>
+              <div className="hero-body">
+                <h2>{d.rest ? 'Rest' : d.session?.dayName ?? typeLabel(d.type)}</h2>
+                <div className="muted">{d.rest ? 'No session planned' : d.session ? muscleLine(d.session) : `${d.minutes} min`}</div>
+                {!d.rest && <div className="meta">{d.session ? `${d.minutes} min · ${work?.exercises} exercises · ${work?.sets} sets` : `${d.minutes} min · ${typeLabel(d.type)}`}</div>}
+                {!d.rest && d.date === date && <div className="ready"><Ring value={ready.score} size={42} /><b>{ready.label}</b></div>}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+      {day && !day.rest && !doneSet.has(day.date) && (
+        <>
+          <button className="linkish" style={{ marginTop: 8 }} onClick={() => different(day)}>Something different</button>
+          <div className="h3">Don't want this?</div>
+          <button className="alt" onClick={() => go({ name: 'manual', forDate: day.date })}><b>Build your own</b><span className="small muted">Pick muscles and moves. Ballast fills in the rest.</span></button>
+          {(state.workouts ?? []).slice(0, 4).map(w => (
+            <button key={w.id} className="alt" onClick={() => {
+              const session = sessionFromPicks(DATA, profile, state, day.date, w.exerciseIds, w.name);
+              if (week) setWeek({ ...week, days: week.days.map(x => x.date === day.date ? { ...x, rest: false, type: 'custom', minutes: session.minutes, session } : x) });
+              openSession(session, day.date);
+            }}><b>{w.name}</b><span className="small muted">Saved workout</span></button>
+          ))}
+        </>
+      )}
+      {day?.rest && <button className="primary" style={{ marginTop: 12 }} onClick={() => {
+        try {
+          const session = buildSession(DATA, profile, state, { date: day.date, readiness: 'normal', minutes: profile.sessionMinutes, kind: 'full' });
+          if (week) setWeek({ ...week, days: week.days.map(x => x.date === day.date ? { ...x, rest: false, type: 'strength', minutes: session.minutes, session } : x) });
+          openSession(session, day.date);
+        } catch { toast({ text: 'Add a body weight and a bag in Profile first.' }); }
+      }}>Train anyway</button>}
       <button className="fab" data-testid="fab-add" aria-label="Add workout" onClick={() => go({ name: 'train', sheet: true })}>+</button>
       {route.name === 'train' && route.sheet && (
         <Sheet title={genOpen ? 'Generate' : 'Add'} onClose={() => { setGenOpen(false); go({ name: 'train' }); }}>
@@ -119,17 +146,22 @@ export function Train() {
               <button className="item" onClick={() => begin('run')}><b>Run</b></button>
               <button className="item" onClick={() => begin('ruck')}><b>Ruck</b></button>
               <button className="item" onClick={() => begin('hiit')}><b>Intervals</b></button>
-              <button className="item" onClick={() => go({ name: 'manual' })}><b>Build</b></button>
+              <button className="item" onClick={() => go({ name: 'manual', forDate: day?.date })}><b>Build</b></button>
             </>
           ) : (
-          <div id="gen">
-            <div className="field">How do you feel?
-              <div className="seg">{(['fresh', 'normal', 'beat'] as const).map(f => <button key={f} className={feel === f ? 'on' : ''} onClick={() => setFeel(f)}>{f === 'beat' ? 'Beat up' : f[0].toUpperCase() + f.slice(1)}</button>)}</div>
+            <div>
+              <div className="field">How do you feel?
+                <div className="seg">{(['fresh', 'normal', 'beat'] as const).map(f => <button key={f} className={feel === f ? 'on' : ''} onClick={() => setFeel(f)}>{f === 'beat' ? 'Beat up' : f[0].toUpperCase() + f.slice(1)}</button>)}</div>
+              </div>
+              <div className="field">Minutes<input type="number" value={mins} onChange={e => setMins(+e.target.value)} /></div>
+              <div className="seg">{(['full', 'wod'] as const).map(k => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k === 'full' ? 'Full session' : 'Conditioning'}</button>)}</div>
+              <button className="primary" style={{ marginTop: 12 }} onClick={() => {
+                try {
+                  const session = buildSession(DATA, profile, state, { date: day?.date ?? date, readiness: feel, minutes: Math.max(15, mins || profile.sessionMinutes), kind });
+                  openSession(session, day?.date ?? date);
+                } catch { toast({ text: 'Add a body weight and a bag in Profile first.' }); }
+              }}>Build workout</button>
             </div>
-            <div className="field">Minutes<input className="num" inputMode="numeric" type="number" value={mins} onChange={e => setMins(+e.target.value)} /></div>
-            <div className="seg">{(['full', 'wod'] as const).map(k => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k === 'full' ? 'Full session' : 'Conditioning'}</button>)}</div>
-            <button className="primary" style={{ marginTop: 12 }} onClick={generate}>Build workout</button>
-          </div>
           )}
         </Sheet>
       )}

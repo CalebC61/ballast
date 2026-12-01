@@ -4,6 +4,8 @@ import { DATA, type Bag, type LogEntry, type Profile, type Session, type Session
 import { IconBack, Mark } from '../icons';
 import { migrateProfile, migrateState } from '../migrate';
 import { csvEscape, levelFromXp, totalXp, trainedDays } from '../plan';
+import { TIMING } from '../timing';
+import { TYPE_CHOICES, defaultTrainingDays, preferredTypesOf, regenerateRemaining, settingsKey, trainingDaysOf } from '../week';
 import { blankProfile, download, newId, today as todayDate } from '../today';
 
 const conv = (w: number, to: 'lb' | 'kg') => +(to === 'kg' ? w / 2.20462 : w * 2.20462).toFixed(1);
@@ -26,6 +28,7 @@ export function Onboarding({ onSave }: { onSave: (p: Profile) => void }) {
       <div className="field">Body weight ({p.units})<input inputMode="decimal" type="number" value={p.bodyweight || ''} placeholder="Body weight" onChange={e => setP({ ...p, bodyweight: +e.target.value })} /></div>
       <div className="field">Sandbag name<input value={bagName} onChange={e => setBagName(e.target.value)} /></div>
       <div className="field">Sandbag weight ({p.units})<input inputMode="decimal" type="number" value={bagWeight} onChange={e => setBagWeight(e.target.value)} /></div>
+      <PlanFields p={p} set={patch => setP({ ...p, ...patch })} />
       {!valid && <p className="warn">Add your body weight and at least one bag.</p>}
       <button className="primary" disabled={!valid} onClick={() => onSave({
         ...p,
@@ -79,8 +82,36 @@ export function Profile() {
   );
 }
 
+function PlanFields({ p, set }: { p: Profile; set: (patch: Partial<Profile>) => void }) {
+  const days = trainingDaysOf(p);
+  const types = preferredTypesOf(p);
+  const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  return (
+    <>
+      <div className="field">Workout length
+        <div className="seg">{TIMING.durationOptions.map(m => <button key={m} type="button" className={p.sessionMinutes === m ? 'on' : ''} onClick={() => set({ sessionMinutes: m })}>{m} min</button>)}</div>
+      </div>
+      <div className="field">Training days
+        <div className="chips">{names.map((name, i) => <button key={name} type="button" className={days.includes(i) ? 'on' : ''} onClick={() => {
+          const next = days.includes(i) ? days.filter(d => d !== i) : [...days, i].sort((a, b) => a - b);
+          if (!next.length) return;
+          set({ trainingDays: next, daysPerWeek: next.length });
+        }}>{name}</button>)}</div>
+        <button type="button" className="linkish" onClick={() => { const n = Math.min(6, days.length + 1); set({ daysPerWeek: n, trainingDays: defaultTrainingDays(n) }); }}>Use {Math.min(6, days.length + 1)} spread days</button>
+      </div>
+      <div className="field">Workout types
+        <div className="chips">{TYPE_CHOICES.map(t => <button key={t.id} type="button" className={types.includes(t.id) ? 'on' : ''} onClick={() => {
+          const next = types.includes(t.id) ? types.filter(x => x !== t.id) : [...types, t.id];
+          if (!next.length) return;
+          set({ preferredTypes: next });
+        }}>{t.label}</button>)}</div>
+      </div>
+    </>
+  );
+}
+
 function Training() {
-  const { profile, setProfile, state, setState, go } = useApp();
+  const { profile, setProfile, state, setState, week, setWeek, go } = useApp();
   const set = (patch: Partial<Profile>, logWeight = false) => {
     if (logWeight && patch.bodyweight && patch.bodyweight !== profile.bodyweight) {
       setState(s => ({ ...s, weightLog: [...(s.weightLog ?? []), { date: todayDate(), weight: patch.bodyweight! }] }));
@@ -105,8 +136,8 @@ function Training() {
       <div className="field">Experience<div className="seg">{([['New', 1], ['Some', 2], ['Lots', 3]] as const).map(([l, v]) => <button key={v} className={profile.experience === v ? 'on' : ''} onClick={() => set({ experience: v })}>{l}</button>)}</div></div>
       <div className="field">Program<select value={profile.programId} onChange={e => set({ programId: e.target.value })}>{DATA.programs.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
       {DATA.programs.find(p => p.id === profile.programId)?.countBackFromEvent && <div className="field">Event date<input type="date" value={profile.eventDate ?? ''} onChange={e => set({ eventDate: e.target.value })} /></div>}
-      <div className="field">Days per week<input type="number" min={2} max={7} value={profile.daysPerWeek} onChange={e => set({ daysPerWeek: +e.target.value })} /></div>
-      <div className="field">Session minutes<input type="number" min={15} max={120} value={profile.sessionMinutes} onChange={e => set({ sessionMinutes: +e.target.value })} /></div>
+      <PlanFields p={profile} set={patch => set(patch)} />
+      {week && week.signature !== settingsKey(profile) && <button className="primary" onClick={() => { setWeek(regenerateRemaining(week, DATA, profile, state, todayDate())); }}>Rebuild the rest of this week</button>}
       <div className="field">Rest, main lifts (seconds)<input type="number" step={15} value={profile.restCompound ?? 120} onChange={e => set({ restCompound: +e.target.value })} /></div>
       <div className="field">Rest, accessories (seconds)<input type="number" step={15} value={profile.restAccessory ?? 90} onChange={e => set({ restAccessory: +e.target.value })} /></div>
       <label className="row"><input className="checky" type="checkbox" checked={profile.unlockAdvanced} onChange={e => set({ unlockAdvanced: e.target.checked })} /> I can already do snatches, throws and overhead work safely</label>

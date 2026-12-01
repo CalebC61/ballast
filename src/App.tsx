@@ -9,7 +9,8 @@ import { fromHash, toHash, type Screen } from './route';
 import { Cardio } from './screens/Cardio';
 import { Save, Share, Summary } from './screens/Done';
 import { Feed } from './screens/Feed';
-import { ExerciseDetail, Library, Manual } from './screens/Library';
+import { Build } from './screens/Build';
+import { ExerciseDetail, Library } from './screens/Library';
 import { Active, Logging, Replace } from './screens/Live';
 import { Overview } from './screens/Overview';
 import { Onboarding, Profile as ProfileScreen } from './screens/Profile';
@@ -18,6 +19,7 @@ import { Train } from './screens/Train';
 import { storageFullEvent, usePersist } from './store';
 import { applyGpsFix, restIsDue, runElapsed, type GpsAnchor } from './track';
 import { blankProfile, emptyState, type ActiveRun, type Today } from './today';
+import type { WeekPlan } from './week';
 import { useClock } from './useClock';
 import { useNow } from './useNow';
 
@@ -26,6 +28,7 @@ export default function App() {
   const [state, setState] = usePersist<AppState>('state', emptyState());
   const [today, setToday] = usePersist<Today | null>('today', null);
   const [run, setRun] = usePersist<ActiveRun | null>('run', null);
+  const [week, setWeek] = usePersist<WeekPlan | null>('week', null);
   const [route, setRoute] = useState<Screen>(() => fromHash(location.hash));
   const [toast, setToast] = useState<Toast | null>(null);
   const clock = useClock();
@@ -77,7 +80,7 @@ export default function App() {
   const showNav = route.name === 'train' || route.name === 'progress' || route.name === 'feed' || route.name === 'library' || (route.name === 'profile' && !route.section);
 
   return (
-    <AppProvider value={{ profile, setProfile: setKnownProfile, state, setState, today, setToday, run, setRun, route, go, back, clock, toast: t => setToast(t) }}>
+    <AppProvider value={{ profile, setProfile: setKnownProfile, state, setState, today, setToday, run, setRun, week, setWeek, route, go, back, clock, toast: t => setToast(t) }}>
       <div className="app">
         <GpsTracker />
         <div className="pad">
@@ -96,7 +99,7 @@ export default function App() {
           {route.name === 'share' && <Share />}
           {route.name === 'cardio' && <Cardio />}
           {route.name === 'exercise' && <ExerciseDetail />}
-          {route.name === 'manual' && <Manual />}
+          {route.name === 'manual' && <Build />}
         </div>
         <RestWatcher />
         {toast && (

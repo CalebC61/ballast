@@ -3,6 +3,7 @@ import type { AppState, Profile } from './engine';
 import type { Clock } from './useClock';
 import type { Screen } from './route';
 import type { ActiveRun, Today } from './today';
+import type { WeekPlan } from './week';
 
 export interface Toast { text: string; undo?: () => void }
 export interface AppCtx {
@@ -14,6 +15,8 @@ export interface AppCtx {
   setToday: Dispatch<SetStateAction<Today | null>>;
   run: ActiveRun | null;
   setRun: Dispatch<SetStateAction<ActiveRun | null>>;
+  week: WeekPlan | null;
+  setWeek: Dispatch<SetStateAction<WeekPlan | null>>;
   route: Screen;
   go: (s: Screen) => void;
   back: () => void;

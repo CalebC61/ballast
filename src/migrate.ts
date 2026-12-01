@@ -1,4 +1,6 @@
 import type { AppState, Profile, Session, WorkoutBlock } from './engine';
+import { TIMING } from './timing';
+import type { WeekPlan } from './week';
 import { blankProfile, type ActiveRun, type Today } from './today';
 
 /** Upgrade saved phone data in place. Draft workouts that predate blocks are dropped. History is kept. */
@@ -16,7 +18,7 @@ export function migrateProfile(raw: unknown): Profile | null {
     painAreas: Array.isArray(p.painAreas) ? p.painAreas : [],
     favorites: Array.isArray(p.favorites) ? p.favorites : [],
     daysPerWeek: p.daysPerWeek || 4,
-    sessionMinutes: p.sessionMinutes || 45,
+    sessionMinutes: p.sessionMinutes || TIMING.defaultMinutes,
     programId: p.programId || 'hybrid',
     startDate: p.startDate || blankProfile().startDate,
     unlockAdvanced: !!p.unlockAdvanced,
@@ -52,6 +54,13 @@ export function migrateToday(raw: unknown): Today | null {
   const blocks = Array.isArray(t.session.blocks) && t.session.blocks.length ? t.session.blocks : blocksFromItems(t.session);
   if (!blocks.length) return null;
   return { ...t, session: { ...t.session, blocks }, results: t.results ?? {}, extraExclude: t.extraExclude ?? [], marks: t.marks ?? {} };
+}
+
+export function migrateWeek(raw: unknown): WeekPlan | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const w = raw as WeekPlan;
+  if (typeof w.weekStart !== 'string' || !Array.isArray(w.days) || w.days.length !== 7) return null;
+  return w;
 }
 
 export function migrateRun(raw: unknown): ActiveRun | null {

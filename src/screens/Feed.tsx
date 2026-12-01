@@ -22,7 +22,7 @@ export function Feed() {
         ].filter(Boolean);
         return (
           <article key={l.id} className="card">
-            <div className="between"><b>{title}</b><span className="small muted">{l.date}</span></div>
+            <button className="item" style={{ borderTop: 0, paddingTop: 0 }} onClick={() => go({ name: 'summary', id: l.id })}><b>{title}</b><span className="small muted">{l.date}</span></button>
             <div className="meta">{bits.join(' · ') || 'Logged'}</div>
             {l.note && <p className="note">{l.note}</p>}
             {noteFor === l.id && (

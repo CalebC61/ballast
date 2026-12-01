@@ -7,6 +7,7 @@ import {
   sessionMuscles, setRepTarget, setSets, supersetWithNeighbor, type RepStyle,
 } from '../plan';
 import { Sheet } from '../ui';
+import { estimateMinutes } from '../timing';
 
 function firstMain(session: Session) {
   const bi = session.blocks.findIndex(b => b.kind === 'main' && b.exercises.length);
@@ -51,7 +52,7 @@ export function Overview() {
         ))}
       </div>
       <div className="between" style={{ marginTop: 12 }}>
-        <b>{work.exercises} exercises</b>
+        <b>{work.exercises} exercises · about {Math.round(estimateMinutes(session))} min</b>
         <button className="chip" onClick={() => setPanel('add')}>Add</button>
       </div>
       <div className="exlist" style={{ marginTop: 8 }}>
@@ -89,7 +90,7 @@ export function Overview() {
                   window.addEventListener('pointerup', up);
                 }}>⋮⋮</button>
               <Glyph pattern={pat} size={48} />
-              <div className="mid">
+              <div className="mid" onClick={() => { setMenu(r); setPanel('root'); }} role="button">
                 <b>{ex.name}</b>
                 <div className="small muted">{repLabel(ex)}{ex.load ? ` · ${ex.load.weight} ${profile.units}` : ''} {rising && <IconUp />}</div>
               </div>

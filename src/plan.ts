@@ -2,6 +2,8 @@ import {
   DATA, addDays, clockFor, daysBetween, describeFormat, eli, exById, isEligible, ownedLoads, snapToBag, startEliMax, weekStart,
   type AppState, type BlockExercise, type Data, type Exercise, type ItemResult, type Load, type Profile, type Session, type SessionItem, type Units, type WorkoutBlock,
 } from './engine';
+import { orderExercises } from './muscles';
+import { fitToDuration } from './timing';
 
 export interface SetMark { reps: number; weight: number; logged: boolean }
 export type RepStyle = 'straight' | 'pyramid' | 'reverse';
@@ -467,7 +469,7 @@ function strengthBlock(id: string, title: string, exercises: BlockExercise[], re
 }
 
 export function sessionFromPicks(d: Data, p: Profile, st: AppState, date: string, ids: string[], name: string): Session {
-  const picks = ids.map(id => exById(d, id)).filter((e): e is Exercise => !!e);
+  const picks = orderExercises(ids.map(id => exById(d, id)).filter((e): e is Exercise => !!e));
   const items: SessionItem[] = picks.map((ex, idx) => {
     const pr = prescribe(d, p, st, ex);
     return { slot: idx ? 'extra' : 'primary', exerciseId: ex.id, name: ex.name, ladder: ex.ladder, load: pr.load, eli: pr.eli, sets: pr.sets, reps: pr.reps, dose: ex.dose, amount: pr.amount, reasons: [], anchor: idx === 0 };
@@ -490,8 +492,8 @@ export function sessionFromPicks(d: Data, p: Profile, st: AppState, date: string
     }], it.anchor ? restC : restA));
   });
   blocks.push({ id: 'cooldown', kind: 'cooldown', title: 'Cool-down', formatId: 'flow', formatName: 'Cool-down', summary: '3 min easy', howTo: ['Walk easy until your breathing settles.', 'Rate what you lifted, then save the workout.'], clock: { mode: 'countup', minutes: 3 }, exercises: [] });
-  const minutes = Math.max(20, Math.min(p.sessionMinutes || 45, 10 + items.reduce((a, i) => a + i.sets * 2, 0)));
-  return { kind: 'full', blocks, date, dayName: name || 'Custom', programId: p.programId, blockName: 'Custom', week: 1, deload: false, readiness: 'normal', minutes, items, why: 'A workout you put together. Loads are snapped to bags you own.', reasons: [] };
+  const draft = { kind: 'full' as const, blocks, date, dayName: name || 'Custom', programId: p.programId, blockName: 'Custom', week: 1, deload: false, readiness: 'normal' as const, minutes: p.sessionMinutes || 30, items, why: 'Sets, reps and loads come from your history and the bags you own.', reasons: [] as string[] };
+  return fitToDuration(draft, p.sessionMinutes || draft.minutes);
 }
 
 export function recommendations(d: Data, p: Profile, st: AppState, date: string, current: Exercise, opts: { sameMuscle: boolean; equipment: 'all' | 'bag' | 'body'; easier: boolean; q: string; skip?: string[] }) {

@@ -1,10 +1,10 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { AppState, Profile } from './engine';
-import { migrateProfile, migrateRun, migrateState, migrateToday } from './migrate';
+import { migrateProfile, migrateRun, migrateState, migrateToday, migrateWeek } from './migrate';
 import { STORAGE_FULL, writeState, writeStorage } from './track';
 import { emptyState, type Today } from './today';
 
-const K = { profile: 'ballast.profile', state: 'ballast.state', today: 'ballast.today', run: 'ballast.run' };
+const K = { profile: 'ballast.profile', state: 'ballast.state', today: 'ballast.today', run: 'ballast.run', week: 'ballast.week' };
 export const storageFullEvent = 'ballast-storage-full';
 const load = <T,>(k: string, def: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) as T : def; } catch { return def; } };
 
@@ -12,6 +12,7 @@ function upgraded<T>(key: keyof typeof K, raw: T): T {
   if (key === 'profile') return migrateProfile(raw) as T;
   if (key === 'state') return migrateState(raw) as T;
   if (key === 'run') return migrateRun(raw) as T;
+  if (key === 'week') return migrateWeek(raw) as T;
   return migrateToday(raw) as T;
 }
 

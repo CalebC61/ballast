@@ -35,6 +35,13 @@ button { cursor: pointer; }
 .muted { color: var(--mut); }
 .small { font-size: 13px; }
 .neon { color: var(--acc); }
+.daybar { display: flex; gap: 4px; margin: 8px 0 12px; }
+.daybar button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--mut); font-size: 12px; font-weight: 800; padding: 4px 0; }
+.daybar button.sel { color: #fff; }
+.daybar i { display: block; width: 100%; height: 8px; border-radius: 99px; background: #242428; }
+.daybar i.on { background: var(--acc); }
+.daybar i.left { background: #14556a; }
+.daybar button.sel i { box-shadow: 0 0 0 2px var(--acc); }
 .week { margin: 14px 0 12px; }
 .week .label { display: flex; justify-content: space-between; font-size: 13px; color: var(--mut); margin-bottom: 8px; }
 .segs { display: flex; gap: 5px; }

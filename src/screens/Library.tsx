@@ -4,7 +4,7 @@ import { DATA, exById } from '../engine';
 import { Glyph, IconBack, IconHeart, IconSearch } from '../icons';
 import { historyFor, sessionFromPicks } from '../plan';
 import { demoUrl } from '../track';
-import { newId, today as todayDate } from '../today';
+import { today as todayDate } from '../today';
 import { Sheet } from '../ui';
 
 export function Library() {
@@ -64,7 +64,6 @@ export function Library() {
       {route.name === 'library' && route.sheet && (
         <Sheet title="New" onClose={() => go({ name: 'library' })}>
           <button className="item" onClick={() => go({ name: 'manual' })}><b>Workout</b><span className="small muted">Pick moves and save them</span></button>
-          <button className="item disabled" disabled><b>AI import</b><span className="small muted">Coming soon. Ballast stays on this phone.</span></button>
         </Sheet>
       )}
     </div>
@@ -136,37 +135,3 @@ export function ExerciseDetail() {
   );
 }
 
-export function Manual() {
-  const { profile, state, setState, setToday, go } = useApp();
-  const [q, setQ] = useState('');
-  const [name, setName] = useState('Custom');
-  const [ids, setIds] = useState<string[]>([]);
-  const picks = DATA.exercises.filter(e => !q.trim() || e.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 30);
-  function start(save: boolean) {
-    if (!ids.length) return;
-    if (save) setState(s => ({ ...s, workouts: [...(s.workouts ?? []), { id: newId(), name: name.trim() || 'Custom', exerciseIds: ids, created: todayDate() }] }));
-    const session = sessionFromPicks(DATA, profile, state, todayDate(), ids, name.trim() || 'Custom');
-    setToday({ session, results: {}, extraExclude: [], readiness: 'normal', minutes: session.minutes, kind: 'full', marks: {} });
-    go({ name: 'overview' });
-  }
-  return (
-    <div>
-      <div className="top">
-        <button className="back" aria-label="Back" onClick={() => go({ name: 'train' })}><IconBack /></button>
-        <h1>Manual</h1>
-      </div>
-      <div className="field">Workout name<input value={name} onChange={e => setName(e.target.value)} /></div>
-      <div className="chips">{ids.map(id => <button key={id} onClick={() => setIds(ids.filter(x => x !== id))}>{exById(DATA, id)?.name} ✕</button>)}</div>
-      <input className="search" placeholder="Add a move" value={q} onChange={e => setQ(e.target.value)} />
-      {picks.map(e => (
-        <button key={e.id} className="item" onClick={() => setIds(xs => xs.includes(e.id) ? xs : [...xs, e.id])}>
-          <Glyph pattern={e.pattern} size={40} /><div><b>{e.name}</b><div className="small muted">{e.pattern}</div></div>
-        </button>
-      ))}
-      <div className="dock">
-        <button className="ghost" disabled={!ids.length} onClick={() => start(true)}>Save</button>
-        <button className="primary" disabled={!ids.length} onClick={() => start(false)}>Start</button>
-      </div>
-    </div>
-  );
-}
