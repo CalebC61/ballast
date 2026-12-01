@@ -23,13 +23,14 @@ function CardioPlan({ kind, date, format, setFormat, onStart }: { kind: RunKind;
   const base = day?.minutes || readSettings(profile).sessionMinutes;
   const dose = kind === 'hiit' ? null : cardioDose(state, date, kind === 'ruck' ? 'ruck' : kind === 'jog' ? 'jog' : 'run', base, owned);
   const minutes = day?.minutes ?? dose?.minutes ?? base;
+  const clockMin = kind !== 'hiit' ? minutes : Math.round((format === 'emom' ? clockFor('emom', minutes) : format === '30' ? { minutes } : clockFor('tabata', minutes)).minutes);
   const meters = dose?.distanceM;
   const pace = meters && minutes ? paceText(meters, minutes * 60, profile.units) : kind === 'ruck' ? '15–20 min per mile, walking' : 'Easy enough to talk';
   return (
     <div>
       <p className="note">Nothing starts until you press Start. GPS and the clock stay off on this screen.</p>
       <div className="stats">
-        <div className="stat"><span>Time</span><b>{minutes} min</b></div>
+        <div className="stat"><span>Time</span><b>{clockMin} min</b></div>
         <div className="stat"><span>Distance</span><b>{meters ? formatDist(meters, profile.units) : 'Open'}</b></div>
         <div className="stat"><span>Pace</span><b style={{ fontSize: 16 }}>{pace}</b></div>
       </div>
@@ -75,17 +76,16 @@ export function Cardio() {
   function start(kind: RunKind) {
     const { rx, dose, owned, dayMin } = planFor(kind);
     if (kind === 'ruck' && rx.pack) toast({ text: 'No bag you own is under a third of your bodyweight. Use a pack at the suggested weight.' });
-    const minutes = dose?.minutes ?? dayMin;
+    const plannedMin = dose?.minutes ?? dayMin;
+    const cfg = kind !== 'hiit' ? null : format === 'emom' ? clockFor('emom', plannedMin) : format === '30' ? { mode: 'interval' as const, minutes: plannedMin, work: 30, rest: 30, rounds: Math.max(4, Math.round(plannedMin)) } : clockFor('tabata', plannedMin);
+    const minutes = cfg ? Math.max(1, Math.round(cfg.minutes)) : plannedMin;
     setRun(startRun(kind, Date.now(), {
       minutes, meters: dose?.distanceM,
       ruck: kind === 'ruck' ? (dose?.ruck || owned) : 0,
       date: planDate, planned: fromPlan,
     }));
     if (dose?.softened) toast({ text: dose.note });
-    if (kind === 'hiit') {
-      const cfg = format === 'emom' ? clockFor('emom', minutes) : format === '30' ? { mode: 'interval' as const, minutes, work: 30, rest: 30, rounds: Math.max(4, Math.round((minutes * 60) / 60)) } : clockFor('tabata', minutes);
-      clock.start({ ...cfg, ready: 10 }, format === 'emom' ? 'EMOM' : format === '30' ? '30/30' : 'Tabata');
-    }
+    if (cfg) clock.start({ ...cfg, minutes, ready: 10 }, format === 'emom' ? 'EMOM' : format === '30' ? '30/30' : 'Tabata');
   }
   function pause() {
     setRun(r => r && !r.pauseAt ? { ...r, pauseAt: Date.now() } : r);
@@ -127,6 +127,15 @@ export function Cardio() {
       <div className="top">
         <button className="back" aria-label="Back" onClick={() => go({ name: 'train' })}><IconBack /></button>
         <h1>{run ? LABEL[run.kind] : planned ? LABEL[planned] : 'Cardio'}</h1>
+        {run && (
+          <>
+            <span className="grow" />
+            <div className="sessionclock" data-testid="session-elapsed">
+              <span>Elapsed</span>
+              <b>{fmtClock(elapsed)}</b>
+            </div>
+          </>
+        )}
       </div>
       {!run && !planned && (
         <div className="exlist">

@@ -5,14 +5,17 @@ export type Goal = 'general' | 'strength' | 'hybrid' | 'ruck';
 export type SessionCode = 'S' | 'C' | 'I' | 'E' | 'L' | 'H' | 'R';
 export interface Bag { id: string; name: string; weight: number; handles: boolean; adjustable: boolean; minFill?: number; maxFill?: number; step?: number }
 export interface Kettlebell { id: string; weight: number }
+/** A sandbag with kettlebell-style handles. Its own implement, with its own owned weights. */
+export interface KbSandbag { id: string; weight: number }
+export type Equipment = 'sandbag' | 'kettlebell' | 'kettlebell-sandbag' | 'bodyweight';
 export interface Profile {
-  units: Units; bodyweight: number; bags: Bag[]; kettlebells: Kettlebell[];
+  units: Units; bodyweight: number; bags: Bag[]; kettlebells: Kettlebell[]; kbSandbags?: KbSandbag[];
   experience: 1 | 2 | 3; programId: string; eventDate?: string; startDate: string;
   daysPerWeek: number; sessionMinutes: number; excluded: string[]; painAreas: string[]; unlockAdvanced: boolean; restCompound?: number; restAccessory?: number;
   name?: string; notify?: boolean; favorites?: string[]; trainingDays?: number[]; preferredTypes?: string[];
   goal?: Goal; variety?: 'strict' | 'mix'; ruckConservative?: boolean; paceRun?: number;
 }
-export interface Exercise { id: string; name: string; pattern: string; hold: string; stance: string; plane: string; level: number; ballistic: boolean; overhead: boolean; needsHandles: boolean; usesBag: boolean; dose: 'reps' | 'time' | 'distance'; cue: string; demoSearch: string; ladder: string; videoUrl?: string; muscles?: string[] }
+export interface Exercise { id: string; name: string; pattern: string; hold: string; stance: string; plane: string; level: number; ballistic: boolean; overhead: boolean; needsHandles: boolean; usesBag: boolean; equipment?: Equipment; dose: 'reps' | 'time' | 'distance'; cue: string; demoSearch: string; ladder: string; videoUrl?: string; muscles?: string[] }
 export interface Ladder { id: string; pattern: string; rungs: string[] }
 export interface Factors { position: Record<string, number>; stance: Record<string, number>; plane: Record<string, number>; grip: Record<string, number> }
 export interface EngineCfg { eliCapPct: number; returnAfterDays: number; returnVolumePct: number; beatUpVolumeCut: number; painExcludeDays: number; weeklyHardSets: Record<string, [number, number]>; rest?: { compound: number; accessory: number } }

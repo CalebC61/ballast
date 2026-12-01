@@ -3,7 +3,7 @@ import { useApp } from '../ctx';
 import { DATA, adapt, type LogEntry, type Rating } from '../engine';
 import { IconBack, Mark } from '../icons';
 import { metconScore } from '../engine';
-import { hms, kcalFor, loggedReps, resultsFrom, tally, xpFor } from '../plan';
+import { hms, kcalFor, loggedReps, resultsFrom, tally, workLine, xpFor } from '../plan';
 import { applyOverallEffort, countsAsTraining } from '../track';
 import { newId, today as todayDate } from '../today';
 
@@ -125,7 +125,7 @@ export function Summary() {
         const res = entry.results?.find(r => r.exerciseId === i.exerciseId);
         const reps = loggedReps(res?.repsDone);
         if (!reps) return null;
-        return <div key={i.exerciseId} className="between" style={{ padding: '8px 0', borderTop: '1px solid #222' }}><b>{i.name}</b><span className="muted">{reps.join('-')}{i.load ? ` · ${i.load.weight}` : ''}</span></div>;
+        return <div key={i.exerciseId} className="between" style={{ padding: '8px 0', borderTop: '1px solid #222' }}><b>{i.name}</b><span className="muted">{workLine(i, reps, profile.units)}</span></div>;
       })}
       {entry.finisherScore && <p className="note">Score {entry.finisherScore}</p>}
       <div className="dock">

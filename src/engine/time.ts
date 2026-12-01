@@ -14,6 +14,7 @@ export const DURATION = raw as {
 const METCON = new Set(['emom', 'e2mom', 'amrap', 'fortime', 'chipper', 'deathby', 'intervals', 'density', 'ladder', 'complex']);
 const TIMED = new Set(['run_easy', 'run_walk', 'run_intervals', 'ruck_easy', 'ruck_long', 'ruck_intervals', 'flow', 'minisim', 'halfsim', 'fullsim', 'racesim', 'steady']);
 
+/** The estimate has to land on the time the person picked. The floor is one minute. */
 export function toleranceMinutes(target: number) {
   return Math.max(DURATION.toleranceMin, DURATION.tolerancePct * target);
 }
@@ -71,10 +72,7 @@ function strengthMinutes(b: WorkoutBlock) {
 export function blockModelMinutes(b: WorkoutBlock) {
   if (b.kind === 'warmup' || b.kind === 'cooldown' || b.kind === 'finisher') return b.clock?.minutes || 0;
   if (!b.exercises.length || TIMED.has(b.formatId)) return b.clock?.minutes || 0;
-  if (b.formatId === 'tabata') {
-    const circuits = Math.min(3, Math.max(1, b.rounds && b.rounds <= 3 ? b.rounds : 1));
-    return circuits * 4 + Math.max(0, circuits - 1) * 2 + 1;
-  }
+  if (b.formatId === 'tabata' || b.clock?.mode === 'tabata' || b.clock?.mode === 'interval') return b.clock?.minutes || 0;
   if (METCON.has(b.formatId)) return (b.clock?.minutes || 0) + DURATION.metconSetupMin;
   return strengthMinutes(b);
 }
@@ -143,6 +141,30 @@ function shrink(session: Session) {
   return bumpSets(session, -1);
 }
 
+/** Put the leftover minute or two on the warm-up or cool-down so the total matches the chosen time. */
+function landOnTarget(s: Session, target: number) {
+  const flex = () => s.blocks.filter(b => b.kind === 'warmup' || b.kind === 'cooldown');
+  for (let i = 0; i < 6; i++) {
+    const delta = target - modelMinutes(s);
+    if (Math.abs(delta) <= 1) return;
+    const blocks = flex();
+    const b = blocks[blocks.length - 1];
+    if (!b) return;
+    const floor = b.kind === 'warmup' ? 3 : 2;
+    const next = Math.round((b.clock.minutes + delta) * 10) / 10;
+    const clamped = Math.max(floor, Math.min(15, next));
+    b.clock = { ...b.clock, minutes: clamped };
+    if (Math.abs(clamped - next) > 0.05) {
+      const other = blocks.find(x => x !== b);
+      if (!other) return;
+      const rest = target - modelMinutes(s);
+      const n2 = Math.max(other.kind === 'warmup' ? 3 : 2, Math.min(15, Math.round((other.clock.minutes + rest) * 10) / 10));
+      other.clock = { ...other.clock, minutes: n2 };
+      return;
+    }
+  }
+}
+
 /** Move clocks and sets until the model sits inside the tolerance. Does not run after Start. */
 export function fitSession(session: Session, target: number): Session {
   const s = structuredClone(session);
@@ -170,7 +192,9 @@ export function fitSession(session: Session, target: number): Session {
   if (movedDown && !s.reasons.includes('SHORTENED')) s.reasons.push('SHORTENED');
   if (movedUp && modelMinutes(s) > before + 0.4 && !s.reasons.includes('EXTENDED')) s.reasons.push('EXTENDED');
   for (const b of s.blocks) alignClock(b);
-  s.minutes = Math.max(1, Math.round(modelMinutes(s)));
+  landOnTarget(s, target);
+  const est = modelMinutes(s);
+  s.minutes = Math.abs(est - target) <= 1 ? target : Math.max(1, Math.round(est));
   if (s.finisher) {
     const finNow = s.blocks.find(b => b.kind === 'finisher');
     if (finNow) s.finisher.minutes = finNow.clock.minutes;

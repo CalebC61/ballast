@@ -3,9 +3,10 @@ import { useApp } from '../ctx';
 import { DATA, exById, type Readiness, type Session } from '../engine';
 import { BodyFig, Glyph, IconBack, IconDots, IconUp } from '../icons';
 import {
-  addExercise, applyStyle, blockHead, countWork, freshIds, heavySingle, moveRow, muscleZone, removeAt,
+  addExercise, applyStyle, countWork, freshIds, heavySingle, moveRow, muscleZone, removeAt, sessionParts,
   sessionMuscles, setRepTarget, setSets, supersetWithNeighbor, type RepStyle,
 } from '../plan';
+import { Linked } from '../Linked';
 import { Rx } from '../Rx';
 import { scaleSession } from '../readiness';
 import { Sheet } from '../ui';
@@ -87,7 +88,7 @@ export function Overview() {
         </>
       )}
       <div className="h3">Target muscles</div>
-      <div className="muscles" data-testid="muscles" key={session.items.map(i => i.exerciseId).join('|')}>
+      <div className="muscles" data-testid="muscles" key={session.blocks.map(b => b.exercises.map(e => `${e.exerciseId}:${e.sets}`).join(',')).join('|')}>
         {muscles.map(m => (
           <div key={m.name} className="mchip">
             <BodyFig zone={muscleZone(m.name)} />
@@ -101,21 +102,24 @@ export function Overview() {
         <button className="chip" onClick={() => setPanel('add')}>Add</button>
       </div>
       <div className="exlist" style={{ marginTop: 8 }}>
-        {rows.some(r => session.blocks[r.bi].kind === 'warmup') && (
-          <button className="exrow" onClick={() => setWarmOpen(v => !v)}>
-            <Glyph exerciseId={session.blocks.find(b => b.kind === 'warmup')?.exercises[0]?.exerciseId} pattern="squat" size={48} />
-            <div className="mid"><b>Warm-up</b><div className="small muted">{rows.filter(r => session.blocks[r.bi].kind === 'warmup').length} easy moves</div></div>
-            <span className="pill">{warmOpen ? 'Hide' : 'Show'}</span>
-          </button>
-        )}
-        {session.blocks.map((block, bi) => {
-          if (block.kind === 'cooldown') return null;
-          if (block.kind === 'warmup' && !warmOpen) return null;
-          const supers = block.exercises.length > 1 && block.kind !== 'warmup';
+        {sessionParts(session).map(part => {
+          if (part.kind === 'cooldown') return null;
+          if (part.kind === 'warmup' && !warmOpen) {
+            const first = part.blocks[0]?.block.exercises[0];
+            return (
+              <button key="warm" className="exrow" onClick={() => setWarmOpen(true)}>
+                <Glyph exerciseId={first?.exerciseId} pattern="squat" size={48} name={first?.name} />
+                <div className="mid"><b>Warm-up</b><div className="small muted">{part.instruction}</div></div>
+                <span className="pill">Show</span>
+              </button>
+            );
+          }
           return (
-            <div key={block.id} className={supers ? 'block ss' : 'block'}>
-              <div className="blockhead">{blockHead(block)}</div>
-              {block.exercises.map((ex, ei) => {
+            <div key={part.title} className={part.kind === 'superset' ? 'block ss' : 'block'} data-testid="part">
+              <div className="parthead" data-testid="part-title">{part.title}</div>
+              <p className="partline" data-testid="part-instruction">{part.instruction}{part.hint ? <span className="parthint">{part.hint}</span> : null}</p>
+              {part.blocks.map(({ block, bi }) => {
+                const cards = block.exercises.map((ex, ei) => {
                 const idx = rows.findIndex(r => r.bi === bi && r.ei === ei);
                 const pat = exById(DATA, ex.exerciseId)?.pattern;
                 const item = session.items.find(i => i.exerciseId === ex.exerciseId);
@@ -139,15 +143,18 @@ export function Overview() {
                         window.addEventListener('pointermove', moveEv);
                         window.addEventListener('pointerup', up);
                       }}>⋮⋮</button>
-                    <Glyph exerciseId={ex.exerciseId} pattern={pat} size={48} />
+                    <Glyph exerciseId={ex.exerciseId} pattern={pat} size={48} name={ex.name} />
                     <div className="mid" onClick={() => { setMenu({ bi, ei }); setPanel('root'); }} role="button">
                       <b>{ex.name}</b>
                       <div className="small muted">{item?.reasons.includes('TEMPO') ? 'Slow tempo' : ''}{item?.reasons.includes('LEGS_EASY') ? ' Easier today' : ''} {rising && <IconUp />}</div>
                     </div>
-                    <Rx ex={ex} units={profile.units} />
+                    <Rx ex={ex} units={profile.units} hideSets={part.metcon} />
                     <button className="iconbtn" aria-label={`Options for ${ex.name}`} onClick={() => { setMenu({ bi, ei }); setPanel('root'); }}><IconDots /></button>
                   </div>
                 );
+                });
+                const linked = part.metcon || part.kind === 'superset' || block.exercises.length > 1;
+                return linked ? <Linked key={block.id}>{cards}</Linked> : <div key={block.id}>{cards}</div>;
               })}
             </div>
           );
@@ -168,7 +175,7 @@ export function Overview() {
         <Sheet title={picked.name} onClose={() => { setMenu(null); setPanel('root'); }}>
           {panel === 'root' && (
             <>
-              <p className="small muted">{blockHead(session.blocks[menu.bi])}</p>
+              <p className="small muted">{sessionParts(session).find(p => p.blocks.some(x => x.bi === menu.bi))?.instruction}</p>
               <button className="item" onClick={() => { setToday(t => t ? { ...t, openKey: `${session.blocks[menu.bi].id}:${menu.ei}` } : t); go({ name: 'replace' }); }}>Replace exercise</button>
               <button className="item" onClick={() => { edit(supersetWithNeighbor(session, menu.bi, menu.ei)); setMenu(null); toast({ text: 'Added to a superset' }); }}>Add to superset</button>
               <button className="item" onClick={() => {

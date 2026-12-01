@@ -28,6 +28,9 @@ export interface Today {
   minutes: number;
   kind?: SessionKind;
   startedAt?: number;
+  /** Explicit pause of the whole session. Block clocks do not use these. */
+  sessionPauseAt?: number;
+  sessionPausedAcc?: number;
   checked?: Record<string, boolean>;
   score?: string;
   marks?: Record<string, SetMark>;
@@ -54,7 +57,7 @@ export const today = () => {
 };
 export const newId = () => Math.random().toString(36).slice(2, 10);
 export const blankProfile = (): Profile => ({
-  units: 'lb', bodyweight: 0, bags: [], kettlebells: [], experience: 2, programId: 'hybrid', eventDate: '', startDate: today(),
+  units: 'lb', bodyweight: 0, bags: [], kettlebells: [], kbSandbags: [], experience: 2, programId: 'hybrid', eventDate: '', startDate: today(),
   daysPerWeek: 4, sessionMinutes: TIMING.defaultMinutes, restCompound: 120, restAccessory: 90, excluded: [], painAreas: [], unlockAdvanced: false, favorites: [], name: '', notify: false,
   trainingDays: [0, 1, 3, 4], preferredTypes: ['strength', 'emom', 'amrap', 'run', 'ruck'],
   goal: 'general', variety: 'strict', ruckConservative: false,

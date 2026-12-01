@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { migrateRun, migrateToday } from './migrate';
-import { applyGpsFix, applyOverallEffort, countsAsTraining, demoUrl, emptySaveNeedsConfirm, restIsDue, runElapsed, STORAGE_FULL, writeState, writeStorage, type StorageLike } from './track';
+import { applyGpsFix, applyOverallEffort, countsAsTraining, demoQuery, demoUrl, emptySaveNeedsConfirm, restIsDue, runElapsed, STORAGE_FULL, writeState, writeStorage, type StorageLike } from './track';
 import type { Session } from './engine';
 
 class Mem implements StorageLike {
@@ -75,8 +75,12 @@ describe('storage and save', () => {
     const rated = applyOverallEffort([{ exerciseId: 'a', ladder: 'squat', repsDone: [8], rating: 'easy' }, { exerciseId: 'b', ladder: 'pull', repsDone: [8] }], 'right');
     expect(rated.map(r => r.rating)).toEqual(['easy', 'right']);
   });
-  it('builds a sandbag form search and keeps a hand-picked video', () => {
-    expect(demoUrl({ name: 'Bear Hug Squat' })).toBe('https://www.youtube.com/results?search_query=' + encodeURIComponent('sandbag Bear Hug Squat form'));
-    expect(demoUrl({ name: 'Bear Hug Squat', videoUrl: 'https://example.com/v' })).toBe('https://example.com/v');
+  it('builds a demo search from the implement and keeps a hand-picked video', () => {
+    expect(demoQuery({ name: 'Sandbag Neutral-Grip Row', equipment: 'kettlebell-sandbag' })).toBe('kettlebell sandbag neutral-grip row exercise');
+    expect(demoQuery({ name: 'Swing', equipment: 'kettlebell' })).toBe('kettlebell swing exercise');
+    expect(demoQuery({ name: 'Sandbag Bear Hug Squat', equipment: 'sandbag' })).toBe('sandbag bear hug squat exercise');
+    expect(demoQuery({ name: 'Bear Crawl', equipment: 'bodyweight', usesBag: false })).toBe('bear crawl exercise');
+    expect(demoUrl({ name: 'Sandbag Bear Hug Squat', equipment: 'sandbag' })).toBe('https://www.youtube.com/results?search_query=' + encodeURIComponent('sandbag bear hug squat exercise'));
+    expect(demoUrl({ name: 'Sandbag Bear Hug Squat', videoUrl: 'https://example.com/v' })).toBe('https://example.com/v');
   });
 });

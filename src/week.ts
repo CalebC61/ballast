@@ -115,7 +115,7 @@ export function buildWeek(d: Data, p: Profile, state: AppState, anyDate: string)
 }
 
 export function loggedDates(state: AppState) {
-  return new Set(state.log.map(l => l.date));
+  return new Set(state.log.map(l => l.date.slice(0, 10)));
 }
 
 /** New settings rebuild open days. Days that already have a log stay as they were. */

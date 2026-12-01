@@ -4,6 +4,7 @@ import { coachNote, coachProblems, legStreak, metconCap, repairSession } from '.
 import { buildWeek, regenerateRemaining } from '../week';
 import { PRESETS, buildPreset } from '../presets';
 import { modelMinutes, withinDuration } from './time';
+import { sessionMuscles } from '../plan';
 
 const profile = (): Profile => ({
   units: 'lb', bodyweight: 180, bags: [{ id: 'a', name: 'Bag', weight: 50, handles: true, adjustable: false }],
@@ -87,18 +88,26 @@ describe('presets', () => {
     }
     const full = buildPreset(DATA, profile(), state(), { id: 'full', date: '2026-11-04', minutes: 45, seed: 1 });
     const pats = new Set(full.items.map(i => exById(DATA, i.exerciseId)?.pattern));
-    expect(pats.has('squat') || pats.has('hinge')).toBe(true);
+    expect(pats.has('squat') || pats.has('lunge')).toBe(true);
+    expect(pats.has('hinge')).toBe(true);
     expect(pats.has('hpress') || pats.has('vpress')).toBe(true);
     expect(pats.has('pull')).toBe(true);
     expect(pats.has('carry') || pats.has('core')).toBe(true);
+    expect(sessionMuscles(full).some(m => m.name === 'Quads' && m.pct > 0)).toBe(true);
+    for (const seed of [2, 3, 4, 5, 6]) {
+      const again = buildPreset(DATA, profile(), state(), { id: 'full', date: '2026-11-04', minutes: 45, seed });
+      const againPats = new Set(again.items.map(i => exById(DATA, i.exerciseId)?.pattern));
+      expect(againPats.has('squat') || againPats.has('lunge'), `seed ${seed}`).toBe(true);
+      expect(sessionMuscles(again).some(m => m.name === 'Quads' && m.pct > 0), `quads ${seed}`).toBe(true);
+    }
     const normal = buildSession(DATA, profile(), state(), { date: '2026-11-04', readiness: 'normal', minutes: 45, kind: 'full' });
     expect(full.items.map(i => i.exerciseId).join()).not.toBe(normal.items.map(i => i.exerciseId).join());
     const cond = buildPreset(DATA, profile(), state(), { id: 'conditioning', date: '2026-11-04', minutes: 45, seed: 1 });
     expect(cond.blocks.some(b => b.kind === 'finisher' && ['amrap', 'emom', 'fortime'].includes(b.formatId))).toBe(true);
     expect(cond.blocks.some(b => b.kind === 'main' && b.exercises.length > 0)).toBe(false);
     expect(cond.kind).toBe('wod');
-    expect(cond.minutes).toBeLessThan(45);
-    expect(cond.minutes).toBeGreaterThan(15);
+    expect(withinDuration(modelMinutes(cond), 45)).toBe(true);
+    expect(cond.minutes).toBe(45);
   });
 
   it('shuffle changes which exercises show up', () => {

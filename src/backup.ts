@@ -52,6 +52,18 @@ export function buildBackup(profile: Profile, state: AppState, today: Today | nu
   };
 }
 
+/** The stamp the profile screen shows. A phone copy counts even before a manual export. */
+export function backupStamp(meta: Meta, autoRaw: string | null): number | undefined {
+  if (meta.lastBackupAt) return meta.lastBackupAt;
+  try {
+    const exported = JSON.parse(autoRaw || 'null')?.exportedAt;
+    const t = typeof exported === 'string' ? Date.parse(exported) : NaN;
+    return Number.isFinite(t) ? t : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function readMeta(): Meta {
   try { return JSON.parse(localStorage.getItem(META_KEY) || '{}') as Meta; } catch { return {}; }
 }

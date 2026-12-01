@@ -14,6 +14,7 @@ export function migrateProfile(raw: unknown): Profile | null {
     experience: p.experience === 1 || p.experience === 3 ? p.experience : 2,
     bags: Array.isArray(p.bags) ? p.bags : [],
     kettlebells: Array.isArray(p.kettlebells) ? p.kettlebells : [],
+    kbSandbags: Array.isArray(p.kbSandbags) ? p.kbSandbags : [],
     excluded: Array.isArray(p.excluded) ? p.excluded : [],
     painAreas: Array.isArray(p.painAreas) ? p.painAreas : [],
     favorites: Array.isArray(p.favorites) ? p.favorites : [],

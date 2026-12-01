@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AUTO_KEY, buildBackup, parseBackup, readMeta, writeMeta } from '../backup';
+import { AUTO_KEY, backupStamp, buildBackup, parseBackup, readMeta, writeMeta } from '../backup';
 import { useApp } from '../ctx';
 import { DATA, type Bag, type LogEntry, type Profile, type Session, type SessionItem } from '../engine';
 import { IconBack, Mark } from '../icons';
@@ -16,6 +16,7 @@ export function Onboarding({ onSave }: { onSave: (p: Profile) => void }) {
   const [p, setP] = useState<Profile>({ ...blankProfile(), name: '' });
   const [bagName, setBagName] = useState('Sandbag');
   const [bagWeight, setBagWeight] = useState('');
+  const [kbBag, setKbBag] = useState('');
   const valid = p.bodyweight > 0 && Number(bagWeight) > 0;
   return (
     <div className="app"><div className="pad">
@@ -29,11 +30,13 @@ export function Onboarding({ onSave }: { onSave: (p: Profile) => void }) {
       <div className="field">Body weight ({p.units})<input inputMode="decimal" type="number" value={p.bodyweight || ''} placeholder="Body weight" onChange={e => setP({ ...p, bodyweight: +e.target.value })} /></div>
       <div className="field">Sandbag name<input value={bagName} onChange={e => setBagName(e.target.value)} /></div>
       <div className="field">Sandbag weight ({p.units})<input inputMode="decimal" type="number" value={bagWeight} onChange={e => setBagWeight(e.target.value)} /></div>
+      <div className="field">Kettlebell sandbag ({p.units}, optional)<input inputMode="decimal" type="number" value={kbBag} placeholder="Weight, if you own one" onChange={e => setKbBag(e.target.value)} /></div>
       <PlanFields p={p} set={patch => setP(writeSettings(p, patch))} />
       {!valid && <p className="warn">Add your body weight and at least one bag.</p>}
       <button className="primary" disabled={!valid} onClick={() => onSave({
         ...p,
         bags: [{ id: newId(), name: bagName || 'Sandbag', weight: Number(bagWeight), handles: true, adjustable: false }],
+        kbSandbags: Number(kbBag) > 0 ? [{ id: newId(), weight: Number(kbBag) }] : [],
       })}>Start training</button>
     </div></div>
   );
@@ -45,7 +48,7 @@ export function Profile() {
   if (section === 'training') return <Training />;
   if (section === 'gear') return <Gear />;
   if (section === 'data') return <DataPort />;
-  const backedUp = readMeta().lastBackupAt;
+  const backedUp = backupStamp(readMeta(), localStorage.getItem(AUTO_KEY));
   const initial = (profile.name || 'Y').slice(0, 1).toUpperCase();
   const lvl = levelFromXp(totalXp(state));
   const week = trainedDays(state, todayDate());
@@ -67,7 +70,7 @@ export function Profile() {
         </div>
       </div>
       <div className="field">Units
-        <div className="seg">{(['lb', 'kg'] as const).map(u => <button key={u} className={profile.units === u ? 'on' : ''} onClick={() => setProfile(p => p.units === u ? p : { ...p, units: u, bodyweight: conv(p.bodyweight, u), bags: p.bags.map(b => ({ ...b, weight: conv(b.weight, u), minFill: b.minFill != null ? conv(b.minFill, u) : undefined, maxFill: b.maxFill != null ? conv(b.maxFill, u) : undefined, step: b.step ? conv(b.step, u) : b.step })), kettlebells: p.kettlebells.map(k => ({ ...k, weight: conv(k.weight, u) })) })}>{u}</button>)}</div>
+        <div className="seg">{(['lb', 'kg'] as const).map(u => <button key={u} className={profile.units === u ? 'on' : ''} onClick={() => setProfile(p => p.units === u ? p : { ...p, units: u, bodyweight: conv(p.bodyweight, u), bags: p.bags.map(b => ({ ...b, weight: conv(b.weight, u), minFill: b.minFill != null ? conv(b.minFill, u) : undefined, maxFill: b.maxFill != null ? conv(b.maxFill, u) : undefined, step: b.step ? conv(b.step, u) : b.step })), kettlebells: p.kettlebells.map(k => ({ ...k, weight: conv(k.weight, u) })), kbSandbags: (p.kbSandbags ?? []).map(k => ({ ...k, weight: conv(k.weight, u) })) })}>{u}</button>)}</div>
       </div>
       <button className="item" onClick={() => go({ name: 'profile', section: 'gear' })}><div className="mid"><b>Sandbags and kettlebells</b><div className="small muted">{profile.bags.map(b => b.name).filter(Boolean).join(', ') || 'Add what you own'}</div></div></button>
       <button className="item" onClick={() => go({ name: 'profile', section: 'training' })}><b>Training</b><span className="small muted">{({ general: 'General', strength: 'Strength', hybrid: 'Hybrid', ruck: 'Ruck' } as Record<string, string>)[profile.goal ?? 'general']}</span></button>
@@ -131,6 +134,7 @@ function Training() {
       bodyweight: conv(profile.bodyweight, u),
       bags: profile.bags.map(b => ({ ...b, weight: conv(b.weight, u), minFill: b.minFill != null ? conv(b.minFill, u) : undefined, maxFill: b.maxFill != null ? conv(b.maxFill, u) : undefined, step: b.step ? conv(b.step, u) : b.step })),
       kettlebells: profile.kettlebells.map(k => ({ ...k, weight: conv(k.weight, u) })),
+      kbSandbags: (profile.kbSandbags ?? []).map(k => ({ ...k, weight: conv(k.weight, u) })),
     });
   };
   return (
@@ -171,7 +175,7 @@ function Gear() {
   return (
     <div>
       <div className="top"><button className="back" aria-label="Back" onClick={() => go({ name: 'profile' })}><IconBack /></button><h1>Loads you own</h1></div>
-      <p className="note">The load picker only offers these. Programs build around your sandbags. Kettlebells are there when you want them.</p>
+      <p className="note">The load picker only offers these. Kettlebell sandbags are sandbags with kettlebell handles, and they are their own weights.</p>
       {profile.bags.map((b, i) => (
         <div key={b.id} className="card bag">
           <div className="between"><input value={b.name} onChange={e => setBags(profile.bags.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} /><button className="ghost" onClick={() => setBags(profile.bags.filter((_, j) => j !== i))}>Remove</button></div>
@@ -196,6 +200,14 @@ function Gear() {
         </div>
       ))}
       <button className="ghost" onClick={() => setProfile(p => ({ ...p, kettlebells: [...p.kettlebells, { id: newId(), weight: 0 }] }))}>Add kettlebell</button>
+      <div className="h3">Kettlebell sandbags</div>
+      {(profile.kbSandbags ?? []).map((k, i) => (
+        <div key={k.id} className="row">
+          <input type="number" value={k.weight || ''} placeholder={profile.units} onChange={e => setProfile(p => ({ ...p, kbSandbags: (p.kbSandbags ?? []).map((x, j) => j === i ? { ...x, weight: +e.target.value } : x) }))} />
+          <button className="ghost" onClick={() => setProfile(p => ({ ...p, kbSandbags: (p.kbSandbags ?? []).filter((_, j) => j !== i) }))}>Remove</button>
+        </div>
+      ))}
+      <button className="ghost" data-testid="add-kb-sandbag" onClick={() => setProfile(p => ({ ...p, kbSandbags: [...(p.kbSandbags ?? []), { id: newId(), weight: 0 }] }))}>Add kettlebell sandbag</button>
     </div>
   );
 }
@@ -264,7 +276,7 @@ function DataPort() {
     <div>
       <div className="top"><button className="back" aria-label="Back" onClick={() => go({ name: 'profile' })}><IconBack /></button><h1>Your data</h1></div>
       <p className="warn">Clearing this browser’s saved websites, or using a private window, wipes Ballast. A backup file is the copy that survives that.</p>
-      <p className="note">Last backup: {meta.lastBackupAt ? new Date(meta.lastBackupAt).toLocaleString() : 'never'}. JSON is the full backup. CSV is a spreadsheet of the log. Restoring JSON replaces what is on this phone.</p>
+      <p className="note">Last backup: {backupStamp(meta, localStorage.getItem(AUTO_KEY)) ? new Date(backupStamp(meta, localStorage.getItem(AUTO_KEY))!).toLocaleString() : 'never'}. JSON is the full backup. CSV is a spreadsheet of the log. Restoring JSON replaces what is on this phone.</p>
       <button className="primary" onClick={exportJson}>Back up now</button>
       <button className="ghost" style={{ width: '100%', marginTop: 8 }} onClick={restoreAuto}>Restore phone copy</button>
       <button className="ghost" style={{ width: '100%', marginTop: 8 }} onClick={exportCsv}>Export CSV</button>

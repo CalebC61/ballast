@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../ctx';
 import { ClockFace } from '../ClockFace';
-import { DATA, addDays, exById, fmtDown, metconScore, type BlockExercise, type WorkoutBlock } from '../engine';
+import { Linked } from '../Linked';
+import { DATA, addDays, elapsedSeconds, exById, fmtClock, fmtDown, metconScore, type BlockExercise, type WorkoutBlock } from '../engine';
 import { Glyph, IconBack, IconCheck, IconHeart } from '../icons';
 import {
-  blockHead, defaultMark, findEx, firstWorkKey, historyFor, kcalFor, loadChoices, prescribe, recommendations, removeAt, replaceAt, setExerciseLoad, setKey, setSets, showsSetChips, tally, weekday,
+  defaultMark, findEx, firstWorkKey, historyFor, kcalFor, lighterLoad, loadChoices, prescribe, recommendations, removeAt, replaceAt, sessionParts, setExerciseLoad, setKey, setSets, showsSetChips, tally, weekday,
   type SetMark,
 } from '../plan';
 import { Rx } from '../Rx';
@@ -64,8 +65,34 @@ export function Active() {
   const { today, setToday, go, back, profile, route, toast, clock } = useApp();
   const now = useNow(!!today?.startedAt);
   const session = today?.session;
+  const parts = session ? sessionParts(session).filter(p => p.kind !== 'cooldown') : [];
+  const [pi, setPi] = useState(0);
+  const current = parts[Math.min(pi, Math.max(0, parts.length - 1))];
+  const upcoming = parts[pi + 1];
+  const work = parts.filter(p => p.kind !== 'warmup');
+  const workAt = parts.slice(0, pi + 1).filter(p => p.kind !== 'warmup').length;
+  const startedTimer = useRef('');
+  useEffect(() => {
+    if (!current?.metcon || today?.sessionPauseAt || startedTimer.current === current.title) return;
+    const names = current.blocks.flatMap(x => x.block.exercises.map(e => e.name));
+    startedTimer.current = current.title;
+    clock.start({ ...current.blocks[0].block.clock, ready: 10, names }, current.title);
+  }, [current?.title, today?.sessionPauseAt]);
+  useEffect(() => {
+    if (!today || !current || current.kind === 'warmup' || !upcoming) return;
+    if (current.metcon) {
+      if (clock.view?.done && clock.label === current.title) setPi(p => Math.min(parts.length - 1, p + 1));
+      return;
+    }
+    const finished = current.blocks.every(({ block }) => block.exercises.every((ex, ei) => {
+      if (!showsSetChips(block)) return true;
+      return Array.from({ length: ex.sets }, (_, i) => readMark(today, ex, block.id, ei, i).logged).every(Boolean);
+    }));
+    if (finished) setPi(p => Math.min(parts.length - 1, p + 1));
+  }, [today, current, upcoming, clock.view?.done, clock.label, parts.length]);
   if (!session || !today) return <div className="empty">Nothing is running. <button className="linkish" onClick={() => go({ name: 'train' })}>Train</button></div>;
-  const elapsed = today.startedAt ? (now - today.startedAt) / 1000 : 0;
+  const elapsed = today.startedAt ? elapsedSeconds(today.startedAt, now, today.sessionPauseAt ?? null, today.sessionPausedAcc ?? 0) : 0;
+  const sessionPaused = !!today.sessionPauseAt;
   const stats = tally(session, today.marks);
   const kcal = kcalFor(elapsed / 60, profile.bodyweight, profile.units, 'strength');
   const left = stats.planned - stats.logged;
@@ -82,6 +109,17 @@ export function Active() {
 
   const resting = !!today.restUntil && today.restUntil > now;
   const tapRound = clock.cfg?.mode === 'fortime' || clock.cfg?.mode === 'amrap';
+  function pauseSession() {
+    if (!sessionPaused) setToday(t => t ? { ...t, sessionPauseAt: Date.now() } : t);
+    if (clock.running) clock.pause();
+  }
+  function resumeSession() {
+    setToday(t => {
+      if (!t?.sessionPauseAt) return t;
+      return { ...t, sessionPausedAcc: (t.sessionPausedAcc ?? 0) + Date.now() - t.sessionPauseAt, sessionPauseAt: undefined };
+    });
+    if (clock.cfg && !clock.running && !clock.view?.done) clock.resume();
+  }
   function logRound() {
     clock.addRound();
     setToday(t => t ? { ...t, rounds: (t.rounds ?? 0) + 1, score: metconScore(clock.cfg!, clock.elapsed, clock.rounds + 1, clock.extra) ?? t.score } : t);
@@ -91,6 +129,12 @@ export function Active() {
       <div className="top">
         <button className="back" aria-label="Back" onClick={back}><IconBack /></button>
         <h1>{weekday(session.date)}</h1>
+        <span className="grow" />
+        <div className="sessionclock" data-testid="session-elapsed">
+          <span>Elapsed</span>
+          <b>{fmtClock(elapsed)}</b>
+        </div>
+        <button className="ghost" data-testid="session-pause" onClick={sessionPaused ? resumeSession : pauseSession}>{sessionPaused ? 'Resume' : 'Pause'}</button>
       </div>
       <div className="banner">
         <div className="stats">
@@ -99,35 +143,34 @@ export function Active() {
           <div className="stat"><span>Volume</span><b>{stats.volume.toLocaleString('en-US')} {profile.units}</b></div>
         </div>
         {clock.view && (
-          <ClockFace clock={clock} onRound={tapRound ? logRound : undefined} onExtra={clock.cfg?.mode === 'amrap' && clock.view.done ? () => { clock.addExtra(); setToday(t => t ? { ...t, score: metconScore(clock.cfg!, clock.elapsed, clock.rounds, clock.extra + 1) ?? t.score } : t); } : undefined} onDone={() => go({ name: 'save' })} />
+          <ClockFace clock={clock} onRound={tapRound ? logRound : undefined} onExtra={clock.cfg?.mode === 'amrap' && clock.view.done ? () => { clock.addExtra(); setToday(t => t ? { ...t, score: metconScore(clock.cfg!, clock.elapsed, clock.rounds, clock.extra + 1) ?? t.score } : t); } : undefined} onDone={() => go({ name: 'save' })} onPause={pauseSession} onResume={resumeSession} />
         )}
         {!clock.view && resting && (
           <div className="clockface rest" data-phase="REST">
             <div className="phase">REST</div>
             <div className="big">{fmtDown((today.restUntil! - now) / 1000)}</div>
-            <div className="overall">Session {fmt(elapsed)}{today.restFor ? ` · ${today.restFor}` : ''}</div>
+            <div className="overall">{today.restFor ? today.restFor : 'Between sets'}</div>
           </div>
         )}
       </div>
       <div className="exlist">
-        {session.blocks.map((block, bi) => {
-          if (block.kind === 'cooldown') return null;
+        {current && (
+          <div data-testid="part">
+            <div className="parthead" data-testid="part-progress">{current.kind === 'warmup' ? 'Warm-up' : `Part ${workAt} of ${work.length}`}</div>
+            <div className="parthead" data-testid="part-title">{current.title}</div>
+            <p className="partline" data-testid="part-instruction">{current.instruction}{current.hint ? <span className="parthint">{current.hint}</span> : null}</p>
+            {upcoming && <p className="small muted" data-testid="up-next">Up next: {upcoming.title}</p>}
+            {current.kind === 'warmup' && upcoming && <button className="chip" data-testid="start-part" onClick={() => setPi(p => p + 1)}>Start {upcoming.title}</button>}
+          </div>
+        )}
+        {current?.blocks.map(({ block, bi }) => {
           const chips = showsSetChips(block);
-          const supers = block.exercises.length > 1 && chips;
-          return (
-            <div key={block.id} className={supers ? 'block ss' : 'block'}>
-              <div className="between">
-                <div className="blockhead">{blockHead(block)}</div>
-                {!chips && block.kind !== 'warmup' && clock.label !== blockHead(block) && (
-                  <button className="chip" onClick={() => clock.start({ ...block.clock, ready: 10, names: block.exercises.map(e => e.name) }, blockHead(block))}>Start timer</button>
-                )}
-              </div>
-              {block.exercises.map((ex, ei) => {
+          const cards = block.exercises.map((ex, ei) => {
                 const pat = exById(DATA, ex.exerciseId)?.pattern;
                 const marks = Array.from({ length: ex.sets }, (_, i) => readMark(today, ex, block.id, ei, i));
                 return (
                   <SwipeRow key={`${block.id}-${ei}`} kind={block.kind} onOpen={() => open(block, ei)} onReplace={() => { setToday(t => t ? { ...t, openKey: `${block.id}:${ei}` } : t); go({ name: 'replace' }); }} onDelete={() => onDelete(bi, ei, ex.name)}>
-                    <Glyph exerciseId={ex.exerciseId} pattern={pat} size={48} />
+                    <Glyph exerciseId={ex.exerciseId} pattern={pat} size={48} name={ex.name} />
                     <div className="mid">
                       <b>{ex.name}</b>
                       {chips && (
@@ -141,12 +184,12 @@ export function Active() {
                         </div>
                       )}
                     </div>
-                    <Rx ex={ex} units={profile.units} />
+                    <Rx ex={ex} units={profile.units} hideSets={current.metcon} />
                   </SwipeRow>
                 );
-              })}
-            </div>
-          );
+              });
+          const linked = current.metcon || current.kind === 'superset' || block.exercises.length > 1;
+          return linked ? <Linked key={block.id}>{cards}</Linked> : <div key={block.id}>{cards}</div>;
         })}
       </div>
       <div className="dock">
@@ -282,7 +325,11 @@ export function Logging() {
         <div className="card">
           <div className="between"><b>Warm-up sets</b><button className="linkish" onClick={() => setShowWarm(false)}>Hide</button></div>
           <p className="small muted">Easy passes at a lighter load. They are not saved as working sets.</p>
-          {[0.5, 0.75].map((p, i) => <div key={i} className="between"><span>Set {i + 1}</span><b>{Math.max(1, Math.round((ex.reps[0] ?? 8) * 0.6))} × {Math.round((ex.load?.weight ?? 0) * p)} {profile.units}</b></div>)}
+          {(() => {
+            const light = lighterLoad(profile, !!lib?.needsHandles, ex.load?.weight ?? 0);
+            if (!light) return <p className="small muted">Empty hands. The only load you own is the working weight.</p>;
+            return <div className="between"><span>Easy</span><b>{Math.max(1, Math.round((ex.reps[0] ?? 8) * 0.6))} × {light.weight} {profile.units}</b></div>;
+          })()}
         </div>
       )}
       {!showWarm && <button className="linkish" onClick={() => setShowWarm(true)}>Show warm-up sets</button>}

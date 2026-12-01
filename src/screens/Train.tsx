@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from '../ctx';
 import { DATA, buildSession, exById, weekStart } from '../engine';
 import { Glyph, IconProfile, Mark, Ring } from '../icons';
-import { countWork, muscleLine, readinessScore, sessionFromPicks } from '../plan';
+import { countWork, loggedBlurb, muscleLine, readinessScore, sessionFromPicks } from '../plan';
 import { cardioKindOf, discardInProgress, previewStrength } from '../preview';
 import { readSettings } from '../settings';
 import { TIMING } from '../timing';
@@ -30,10 +30,10 @@ export function Train() {
     if (!week || week.weekStart !== ws) setWeek(buildWeek(DATA, profile, state, date));
   }, [date, week, profile, state, setWeek]);
   const snapped = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (snapped.current) return;
     const el = scroller.current;
-    if (!el?.clientWidth) return;
+    if (!el || el.children.length < 7 || !el.clientWidth) return;
     el.scrollLeft = idx * el.clientWidth;
     snapped.current = true;
   }, [week, idx]);
@@ -150,10 +150,10 @@ export function Train() {
               <div className="hero-body">
                 <h2>{d.rest ? 'Rest' : d.session?.dayName ?? typeLabel(d.type)}</h2>
                 <div className="muted">{d.rest ? 'No session planned' : d.session ? muscleLine(d.session) : `${d.minutes} min`}</div>
-                {!d.rest && <div className="meta">{logged ? (state.log.find(l => l.date === d.date)?.finisherScore || `${state.log.find(l => l.date === d.date)?.sets ?? work?.sets ?? 0} logged`) : d.session ? `${d.minutes} min · ${work?.exercises} exercises · ${work?.sets} sets` : `${d.minutes} min · ${typeLabel(d.type)}`}</div>}
+                {!d.rest && <div className="meta">{logged ? loggedBlurb(state.log.find(l => l.date.slice(0, 10) === d.date), profile.units) : d.session ? `${d.minutes} min · ${work?.exercises} exercises · ${work?.sets} sets` : `${d.minutes} min · ${typeLabel(d.type)}`}</div>}
                 {d.note && <div className="small muted">{d.note}</div>}
                 {d.session?.why && !logged && <div className="small muted">{d.session.why}</div>}
-                {!d.rest && d.date === date && !logged && <div className="ready"><Ring value={ready.score} size={42} /><b>{ready.label}</b></div>}
+                {!d.rest && d.date === date && !logged && <div className="ready" data-testid="readiness-label"><Ring value={ready.score} size={42} /><b>{ready.label === 'Already trained' ? 'Ready to train' : ready.label}</b></div>}
               </div>
             </button>
           );

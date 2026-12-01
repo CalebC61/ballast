@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { DATA, adapt, buildSession, exById, ownedLoads, type AppState, type Profile, type Session } from './engine';
-import { parseBackup, shouldPromptBackup, WEEK_MS } from './backup';
+import { DATA, adapt, buildSession, exById, isEligible, ownedLoads, snapToBag, type AppState, type Profile, type Session } from './engine';
+import { backupStamp, parseBackup, shouldPromptBackup, WEEK_MS } from './backup';
+import { readinessScore } from './plan';
 import { cardioDose, legCutFraction } from './crosstalk';
 import { migrateToday } from './migrate';
 import { progressWhenStrong } from './progress';
@@ -40,6 +41,11 @@ describe('backup', () => {
     expect(file?.state.log).toHaveLength(1);
     expect(parseBackup({ hello: 'nope' })).toBeNull();
     expect(parseBackup('nope')).toBeNull();
+  });
+  it('reads the phone copy when a manual backup was never stamped', () => {
+    expect(backupStamp({}, JSON.stringify({ exportedAt: '2026-12-01T15:00:00.000Z' }))).toBe(Date.parse('2026-12-01T15:00:00.000Z'));
+    expect(backupStamp({ lastBackupAt: 5 }, null)).toBe(5);
+    expect(backupStamp({}, null)).toBeUndefined();
   });
 });
 
@@ -81,6 +87,31 @@ describe('owned loads', () => {
     const s = buildSession(DATA, p, state(), { date: '2026-11-02', readiness: 'normal', minutes: 45 });
     for (const item of s.items) if (item.load) expect(owned.has(item.load.weight)).toBe(true);
     for (const block of s.blocks) for (const ex of block.exercises) if (ex.load) expect(owned.has(ex.load.weight)).toBe(true);
+    const warm = buildSession(DATA, profile(), state(), { date: '2026-11-02', readiness: 'normal', minutes: 45 });
+    for (const ex of warm.blocks.find(b => b.kind === 'warmup')?.exercises ?? []) expect(ex.load).toBeUndefined();
+  });
+  it('programs handle moves with a kettlebell sandbag when that is what you own', () => {
+    const p = profile({
+      bags: [{ id: 'a', name: 'Bag', weight: 50, handles: false, adjustable: false }],
+      kbSandbags: [{ id: 'ks', weight: 40 }],
+    });
+    const swing = exById(DATA, 'sandbag_swing')!;
+    const row = exById(DATA, 'neutral_grip_row')!;
+    expect(swing.equipment).toBe('kettlebell-sandbag');
+    expect(isEligible(swing, p, state(), '2026-11-02', 'normal', [])).toBe(true);
+    expect(isEligible(swing, profile({ bags: [{ id: 'a', name: 'Bag', weight: 50, handles: false, adjustable: false }], kbSandbags: [] }), state(), '2026-11-02', 'normal', [])).toBe(false);
+    expect(snapToBag(swing, 1, p, DATA.factors)?.load).toMatchObject({ bagName: 'Kettlebell sandbag', weight: 40 });
+    expect(snapToBag(row, 1, p, DATA.factors)?.load.bagName).toBe('Kettlebell sandbag');
+    const plain = profile();
+    expect(snapToBag(row, 1, plain, DATA.factors)?.load.bagName).not.toBe('Kettlebell sandbag');
+  });
+  it('does not call today already trained because some other day was logged', () => {
+    const st = state({ log: [
+      { id: 'a', date: '2026-11-30', kind: 'session' },
+      { id: 'b', date: '2026-12-01', kind: 'offplan', offplan: { type: 'Ruck', minutes: 40, effort: 'moderate' } },
+    ] });
+    expect(readinessScore(st, '2026-12-02').label).not.toBe('Already trained');
+    expect(readinessScore(state({ log: [{ id: 't', date: '2026-12-02', kind: 'session' }] }), '2026-12-02').label).toBe('Already trained');
   });
   it('uses a kettlebell when that is the only load owned', () => {
     const p = profile({ bags: [], kettlebells: [{ id: 'k', weight: 35 }] });

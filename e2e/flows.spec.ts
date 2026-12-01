@@ -38,6 +38,12 @@ function clockSession(mode: string, formatId: string, minutes: number, extra: Re
   };
 }
 
+async function leaveWarmup(page: Page) {
+  await expect(page.getByTestId('session-elapsed')).toBeVisible();
+  const next = page.getByTestId('start-part');
+  if (await next.isVisible().catch(() => false)) await next.click();
+}
+
 async function openClock(page: Page, mode: string, formatId: string, minutes: number, extra: Record<string, number> = {}) {
   await page.evaluate(session => {
     const today = {
@@ -48,8 +54,9 @@ async function openClock(page: Page, mode: string, formatId: string, minutes: nu
     location.assign('/?clock=' + session.blocks[0].clock.mode + '#overview');
   }, clockSession(mode, formatId, minutes, extra));
   await page.getByTestId('start-workout').click();
-  await page.getByRole('button', { name: 'Start timer' }).click();
+  await leaveWarmup(page);
   await expect(page.getByTestId('clock')).toBeVisible();
+  await expect(page.getByTestId('session-elapsed')).toBeVisible();
 }
 
 test.beforeEach(async ({ page }) => {
@@ -87,7 +94,8 @@ test('discard from the button and from opening another tile restores the week an
   await page.getByRole('button', { name: 'Build', exact: true }).click();
   await page.getByTestId('preset-conditioning').click();
   await page.getByTestId('start-workout').click();
-  await page.getByRole('button', { name: 'Start timer' }).click();
+  await leaveWarmup(page);
+  await expect(page.getByTestId('clock')).toBeVisible();
   const snapshot = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').weekBefore);
   expect(snapshot?.days?.length).toBe(7);
   await page.getByTestId('discard-workout').click();
@@ -115,6 +123,9 @@ test('discard from the button and from opening another tile restores the week an
 test('strength set chips log a set and start rest', async ({ page }) => {
   await page.locator('[data-type="strength"]').first().click();
   await page.getByTestId('start-workout').click();
+  await expect(page.getByTestId('session-elapsed')).toBeVisible();
+  await leaveWarmup(page);
+  await expect(page.getByTestId('session-elapsed')).toBeVisible();
   const chip = page.locator('.setchip').first();
   await expect(chip).toBeVisible();
   await chip.click();
@@ -234,9 +245,27 @@ test('the week opens on today, and intervals are chosen before Start', async ({ 
   await expect(page.getByTestId('clock')).toHaveAttribute('data-phase', /ROUND/);
 });
 
+test('the overview explains each part in plain language', async ({ page }) => {
+  await page.locator('[data-type="strength"]').first().click();
+  await expect(page.getByTestId('part-title').first()).toBeVisible();
+  await expect(page.getByTestId('part-instruction').first()).toBeVisible();
+  const titles = await page.getByTestId('part-title').allInnerTexts();
+  expect(titles.some(t => /Part \d+ · /.test(t) || t === 'Warm-up')).toBe(true);
+  expect(titles.join(' ')).not.toMatch(/STRAIGHT SETS|Straight sets/);
+  await expect(page.getByText(/\bA1\b/)).toHaveCount(0);
+  const lines = await page.getByTestId('part-instruction').allInnerTexts();
+  expect(lines.some(t => /rest|rounds|min|Easy pace|back to back/i.test(t))).toBe(true);
+  await page.goto('/#build');
+  await page.getByTestId('preset-conditioning').click();
+  await expect(page.getByTestId('part-title').first()).toBeVisible();
+  await expect(page.getByTestId('linked-group').first()).toBeVisible();
+  await expect(page.getByText(/\bA1\b/)).toHaveCount(0);
+});
+
 test('the workout is still there after a reload', async ({ page }) => {
   await page.locator('[data-type="strength"]').first().click();
   await page.getByTestId('start-workout').click();
+  await leaveWarmup(page);
   await page.locator('.setchip').first().click();
   const started = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').startedAt);
   await page.reload();

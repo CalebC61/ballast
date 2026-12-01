@@ -95,6 +95,17 @@ describe('timers follow the usual functional-fitness conventions', () => {
     expect(clockView(c, 4000).done).toBe(false);
   });
 
+  it('the session clock keeps running when a block clock starts, and only an explicit pause freezes it', () => {
+    const start = 1_700_000_000_000;
+    const now = start + 200_000;
+    const blockStart = start + 120_000;
+    expect(elapsedSeconds(start, now, null, 0)).toBe(200);
+    expect(elapsedSeconds(blockStart, now, null, 0)).toBe(80);
+    const pauseAt = now;
+    expect(elapsedSeconds(start, pauseAt + 40_000, pauseAt, 0)).toBe(200);
+    expect(elapsedSeconds(start, pauseAt + 55_000, null, 40_000)).toBe(215);
+  });
+
   it('a locked phone does not drift the clock, and pause freezes it', () => {
     const start = 1_700_000_000_000;
     expect(elapsedSeconds(start, start + 125_000, null, 0)).toBe(125);
@@ -124,6 +135,7 @@ describe('timers follow the usual functional-fitness conventions', () => {
   it('builds Tabata and interval clocks from the planned minutes', () => {
     expect(clockFor('tabata', 4)).toMatchObject({ work: 20, rest: 10, rounds: 8 });
     expect(clockFor('tabata', 8).rounds).toBe(16);
+    expect(Math.abs(clockFor('tabata', 39).minutes - 39)).toBeLessThanOrEqual(1);
     expect(clockFor('intervals', 15).rounds).toBe(10);
     expect(clockFor('intervals', 15).work).toBe(30);
     expect(clockFor('intervals', 15).rest).toBe(60);

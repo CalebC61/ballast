@@ -74,7 +74,17 @@ export function countsAsTraining(loggedSets: number, rounds = 0, extra = 0) {
   return loggedSets > 0 || rounds > 0 || extra > 0;
 }
 
-export function demoUrl(ex: { name: string; videoUrl?: string }) {
+/** '<implement> <move> exercise'. Bodyweight moves get no implement. Kettlebell sandbags keep both words. */
+export function demoQuery(ex: { name: string; equipment?: string; usesBag?: boolean }) {
+  const name = ex.name.replace(/^(sandbag|kettlebell sandbag|kettlebell)\s+/i, '').trim();
+  const impl = ex.equipment === 'kettlebell-sandbag' ? 'kettlebell sandbag'
+    : ex.equipment === 'kettlebell' ? 'kettlebell'
+    : ex.equipment === 'bodyweight' || ex.usesBag === false ? ''
+    : 'sandbag';
+  return (impl ? `${impl} ${name} exercise` : `${name} exercise`).replace(/\s+/g, ' ').toLowerCase();
+}
+
+export function demoUrl(ex: { name: string; videoUrl?: string; equipment?: string; usesBag?: boolean }) {
   if (ex.videoUrl) return ex.videoUrl;
-  return `https://www.youtube.com/results?search_query=${encodeURIComponent(`sandbag ${ex.name} form`)}`;
+  return `https://www.youtube.com/results?search_query=${encodeURIComponent(demoQuery(ex))}`;
 }

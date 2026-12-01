@@ -37,12 +37,12 @@ export function clockFor(formatId: string, minutes: number): ClockCfg {
   if (formatId === 'amrap' || formatId === 'density') return { mode: 'amrap', minutes };
   if (formatId === 'tabata') {
     const work = 20, rest = 10;
-    const rounds = Math.max(4, Math.min(32, Math.round((minutes * 60) / (work + rest))));
+    const rounds = Math.max(4, Math.round((minutes * 60) / (work + rest)));
     return { mode: 'tabata', minutes: Math.round(rounds * (work + rest) / 60 * 10) / 10, work, rest, rounds };
   }
   if (formatId === 'intervals' || formatId === 'run_intervals' || formatId === 'ruck_intervals') {
     const work = 30, rest = 60;
-    const rounds = Math.max(3, Math.min(40, Math.round((minutes * 60) / (work + rest))));
+    const rounds = Math.max(3, Math.round((minutes * 60) / (work + rest)));
     return { mode: 'interval', minutes: Math.round(rounds * (work + rest) / 60 * 10) / 10, work, rest, rounds };
   }
   if (formatId.startsWith('run_') || formatId.startsWith('ruck_')) return { mode: 'steady', minutes };
@@ -71,8 +71,9 @@ export function buildBlocks(d: Data, p: Profile, st: AppState, o: BuildOpts, s: 
   for (const pats of groups) { const e = wpool.find(x => pats.includes(x.pattern) && !wex.includes(x)); if (e) wex.push(e); }
   const wmin = 5;
   out.push(block('warmup', 'warmup', 'Warm-up', 'flow', { mode: 'countup', minutes: wmin }, wex.map(e => {
-    const l = e.usesBag ? snapToBag(e, startEliMax(p) * 0.5, p, d.factors)?.load : undefined;
-    return { exerciseId: e.id, name: e.name, sets: 1, reps: [e.dose === 'reps' ? 8 : 1], dose: e.dose, amount: e.dose === 'time' ? 20 : e.dose === 'distance' ? 20 : undefined, load: l, cue: e.cue };
+    const l = e.usesBag ? snapToBag(e, startEliMax(p) * 0.35, p, d.factors) : null;
+    const load = l?.fits ? l.load : undefined;
+    return { exerciseId: e.id, name: e.name, sets: 1, reps: [e.dose === 'reps' ? 8 : 1], dose: e.dose, amount: e.dose === 'time' ? 20 : e.dose === 'distance' ? 20 : undefined, load, cue: e.cue };
   }), 2));
   // Main work: power and anchor as straight sets; pairs as supersets; leftover accessories as a superset/circuit.
   const items = s.items; let n = 1; const letters = 'ABCDEFG';

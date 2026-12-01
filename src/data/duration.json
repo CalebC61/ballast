@@ -1,7 +1,7 @@
 {
-  "note": "Session shape from class structure and warm-up guidance. Exact splits are a design choice so a requested length can be built, not only trimmed. Tolerance is max(3 min, 8%).",
-  "tolerancePct": 0.08,
-  "toleranceMin": 3,
+  "note": "Session shape from class structure and warm-up guidance. Exact splits are a design choice so a requested length can be built, not only trimmed. The estimate must land within 1 minute of the chosen time.",
+  "tolerancePct": 0,
+  "toleranceMin": 1,
   "secPerRep": 3,
   "secPerRepBallistic": 4,
   "setupSec": 10,

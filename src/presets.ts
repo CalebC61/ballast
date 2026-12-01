@@ -53,18 +53,18 @@ function matchWarmup(d: Data, session: Session) {
   }
 }
 
-/** Squat or hinge, a push, a pull, and a carry or core. Not a renamed copy of the week's strength day. */
+/** Squat or lunge, a hinge, a push, a pull, and a carry or core. Not a renamed copy of the week's strength day. */
 function fullBody(d: Data, p: Profile, st: AppState, date: string, minutes: number, readiness: Readiness, seed: number): Session {
   const used = new Set<string>();
-  const lower = seed % 2 === 0 ? ['squat'] : ['hinge'];
-  const push = seed % 2 === 0 ? ['hpress'] : ['vpress'];
-  const trunk = seed % 2 === 0 ? ['carry'] : ['core'];
+  const push = seed % 2 === 0 ? ['hpress', 'vpress'] : ['vpress', 'hpress'];
+  const trunk = seed % 2 === 0 ? ['carry', 'core'] : ['core', 'carry'];
+  const slots: string[][] = [['squat', 'lunge'], ['hinge'], push, ['pull'], trunk];
   const chosen: Exercise[] = [];
-  for (const [patterns, salt] of [[lower, seed], [push, seed + 1], [['pull'], seed + 2], [trunk, seed + 3]] as [string[], number][]) {
-    const ex = pick(d, p, st, date, patterns, readiness, salt, used)
-      ?? pick(d, p, st, date, patterns[0] === 'squat' ? ['hinge'] : patterns[0] === 'hinge' ? ['squat'] : patterns[0] === 'hpress' ? ['vpress'] : patterns[0] === 'carry' ? ['core'] : ['carry', 'core', 'pull'], readiness, salt, used);
+  slots.forEach((patterns, i) => {
+    const ex = pick(d, p, st, date, [patterns[0]], readiness, seed + i, used)
+      ?? (patterns[1] ? pick(d, p, st, date, [patterns[1]], readiness, seed + i, used) : undefined);
     if (ex) chosen.push(ex);
-  }
+  });
   const draft = sessionFromPicks(d, p, st, date, chosen.map(e => e.id), 'Full body');
   draft.minutes = minutes;
   draft.blockName = 'Full body';

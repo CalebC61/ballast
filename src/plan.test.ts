@@ -15,6 +15,7 @@ describe('saved data migration', () => {
     expect(p.bags[0].weight).toBe(40);
     expect(p.excluded).toEqual(['x']);
     expect(p.favorites).toEqual([]);
+    expect(p.kbSandbags).toEqual([]);
     expect(p.units).toBe('lb');
   });
   it('does not invent a profile when nothing is stored', () => {

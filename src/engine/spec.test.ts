@@ -33,8 +33,8 @@ describe('duration model', () => {
       expect(modelMinutes(buildPlanned(DATA, prof(), empty(), { date: '2026-11-02', minutes: 60, code }))).toBeGreaterThanOrEqual(52);
       expect(modelMinutes(buildPlanned(DATA, prof(), empty(), { date: '2026-11-02', minutes: 30, code }))).toBeLessThanOrEqual(33);
     }
-    expect(toleranceMinutes(30)).toBe(3);
-    expect(toleranceMinutes(60)).toBeCloseTo(4.8);
+    expect(toleranceMinutes(30)).toBe(1);
+    expect(toleranceMinutes(60)).toBe(1);
   });
 });
 

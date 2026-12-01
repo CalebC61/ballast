@@ -50,6 +50,13 @@ export const IconUp = () => <Ico size={14} d="M6 14l6-6 6 6" />;
 export const IconShare = () => <Ico size={18} d="M12 16V4M8 8l4-4 4 4M6 14v5h12v-5" />;
 
 const PHOTO = photos as Record<string, string>;
+
+/** Keep sandbag and kettlebell photos. Barbell and dumbbell shots fall back to the icon. */
+export function photoOk(path: string) {
+  const file = path.split('/').pop() ?? '';
+  if (/barbell|dumbbell|cable|sled|treadmill|box_jump|harness|box_squat/i.test(file)) return false;
+  return /kettlebell|goblet/i.test(file);
+}
 const PATHS = phosphor as Record<string, string>;
 
 function iconKey(pattern?: string) {
@@ -64,7 +71,7 @@ function iconKey(pattern?: string) {
 }
 
 export function Glyph({ pattern = 'squat', size = 48, exerciseId, name }: { pattern?: string; size?: number; exerciseId?: string; name?: string }) {
-  const photo = exerciseId ? PHOTO[exerciseId] : undefined;
+  const photo = exerciseId && PHOTO[exerciseId] && photoOk(PHOTO[exerciseId]) ? PHOTO[exerciseId] : undefined;
   if (photo) {
     const label = name || (exerciseId ? exById(DATA, exerciseId)?.name : '') || 'Exercise';
     return <img className="moveart" src={`${import.meta.env.BASE_URL}${photo}`} width={size} height={size} alt={label} />;

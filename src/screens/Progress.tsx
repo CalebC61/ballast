@@ -9,7 +9,7 @@ import { today as todayDate } from '../today';
 const DAY = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 export function Progress() {
-  const { profile, state, go, toast } = useApp();
+  const { profile, state, week, go, toast } = useApp();
   const date = todayDate();
   const goal = Math.max(1, profile.daysPerWeek || 1);
   const xp = totalXp(state);
@@ -18,7 +18,10 @@ export function Progress() {
   const logged = new Set(state.log.map(l => l.date));
   const muscles = setsByMuscle(state, date);
   const latest = [...state.log].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
-  const weekCount = logsThisWeek(state, date).length;
+  const planned = week?.days.filter(d => !d.rest) ?? [];
+  const doneDays = planned.filter(d => state.log.some(l => l.date.slice(0, 10) === d.date)).length;
+  const weekCount = planned.length ? doneDays : logsThisWeek(state, date).length;
+  const weekGoal = planned.length || goal;
   const [levelOpen, setLevelOpen] = useState(false);
   const [muscle, setMuscle] = useState<string | null>(null);
   const muscleMoves = muscle ? [...new Set(logsThisWeek(state, date).flatMap(l => (l.session?.items ?? []).filter(i => (patternMuscles(exById(DATA, i.exerciseId)?.pattern ?? '')[muscle] ?? 0) > 0).map(i => i.name)))] : [];
@@ -27,7 +30,7 @@ export function Progress() {
     <div>
       <div className="top"><h1>Progress</h1></div>
       <div className="grid3">
-        <button className="ringcell" data-testid="workout-count"><b>{weekCount}/{goal}</b><span>Workouts</span></button>
+        <button className="ringcell" data-testid="workout-count"><b>{weekCount}/{weekGoal}</b><span>Workouts</span></button>
         <button className="ringcell" onClick={() => setLevelOpen(true)}><Ring value={Math.round(100 * lvl.into / lvl.need)} size={54} text={String(lvl.level)} /><b>Lv {lvl.level}</b><span>{xp} XP</span></button>
         <button className="ringcell" onClick={() => go({ name: 'profile' })}><b>{profile.bodyweight || '—'}</b><span>{profile.units}</span></button>
       </div>

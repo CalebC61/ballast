@@ -1,5 +1,5 @@
 import {
-  DATA, addDays, clockFor, daysBetween, describeFormat, eli, exById, isEligible, ownedLoads, snapToBag, startEliMax, weekStart,
+  DATA, addDays, clockFor, daysBetween, describeFormat, eli, exById, isEligible, ownedEquipment, snapToBag, startEliMax, weekStart,
   type AppState, type BlockExercise, type Data, type Exercise, type ItemResult, type Load, type Profile, type Session, type SessionItem, type Units, type WorkoutBlock,
 } from './engine';
 import { coachNote } from './engine/coach';
@@ -72,9 +72,12 @@ export function muscleZone(name: string) {
 
 export function sessionMuscles(session: Session) {
   const acc: Record<string, number> = {};
-  for (const b of session.blocks) for (const ex of b.exercises) {
-    const pat = exById(DATA, ex.exerciseId)?.pattern ?? '';
-    for (const [m, w] of Object.entries(patternMuscles(pat))) acc[m] = (acc[m] ?? 0) + w * ex.sets;
+  const work = session.blocks.filter(b => b.kind === 'main' || b.kind === 'finisher');
+  const source = work.some(b => b.exercises.length) ? work : session.blocks;
+  for (const b of source) for (const ex of b.exercises) {
+    const lib = exById(DATA, ex.exerciseId);
+    const pat = lib?.pattern ?? '';
+    for (const [m, w] of Object.entries(patternMuscles(pat))) acc[m] = (acc[m] ?? 0) + w * Math.max(1, ex.sets);
   }
   const total = Object.values(acc).reduce((a, b) => a + b, 0) || 1;
   return Object.entries(acc).sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, pct: Math.round(100 * n / total), n }));
@@ -100,6 +103,28 @@ export function freshIds(state: AppState, session: Session) {
   const ids = new Set<string>();
   for (const b of session.blocks) for (const ex of b.exercises) if (!seen.has(ex.exerciseId)) ids.add(ex.exerciseId);
   return ids;
+}
+
+/** Summary line for one move: distance and load, not a fake rep pair. */
+export function workLine(item: { dose: string; reps: number[]; amount?: number | string; load?: { weight: number } }, done: number[] | null, units: string) {
+  const load = item.load ? `${item.load.weight} ${units}` : '';
+  const amount = typeof item.amount === 'number' ? item.amount : undefined;
+  const work = item.dose === 'distance' ? `${amount ?? 40} m` : item.dose === 'time' ? `${amount ?? 30} s` : (done ?? item.reps).join('-');
+  return load ? `${work} · ${load}` : work;
+}
+
+export function loggedBlurb(log: { finisherScore?: string; distanceM?: number; sets?: number; offplan?: { minutes?: number }; session?: { minutes?: number; items?: unknown[] } } | undefined, units: Units) {
+  if (!log) return '';
+  if (log.finisherScore) return log.finisherScore;
+  if (log.distanceM && log.distanceM > 0) {
+    const n = log.distanceM / (units === 'kg' ? 1000 : 1609.344);
+    return `${n.toFixed(2)} ${units === 'kg' ? 'km' : 'mi'}`;
+  }
+  const sets = log.sets ?? 0;
+  if (sets > 0 && (log.session?.items?.length ?? 0) > 0) return `${sets} logged`;
+  const mins = log.offplan?.minutes || log.session?.minutes;
+  if (mins) return `${mins} min`;
+  return 'Logged';
 }
 
 export function repLabel(ex: BlockExercise) {
@@ -132,8 +157,86 @@ export function showsSetChips(block: { kind: string; formatId: string }) {
 export function blockHead(block: { kind: string; formatId: string; formatName: string; exercises: unknown[] }) {
   if (block.kind === 'warmup') return 'Warm-up';
   if (block.exercises.length > 1 && (block.formatId === 'strength' || block.formatId === 'superset')) return 'Superset';
-  if (block.formatId === 'strength') return 'Straight sets';
-  return block.formatName.replace(' (', ' · ').replace(')', '');
+  if (block.formatId === 'strength') return 'Strength';
+  if (block.kind === 'finisher') return 'Finisher';
+  return 'Finisher';
+}
+
+const METCON_IDS = new Set(['amrap', 'emom', 'e2mom', 'fortime', 'chipper', 'tabata', 'intervals', 'deathby', 'density', 'ladder', 'racesim', 'ruckhybrid', 'complex']);
+
+export type PartKind = 'warmup' | 'strength' | 'superset' | 'finisher' | 'cooldown';
+
+export interface SessionPart {
+  kind: PartKind;
+  title: string;
+  instruction: string;
+  /** Small format name, never the section title. */
+  hint: string;
+  metcon: boolean;
+  blocks: { block: WorkoutBlock; bi: number }[];
+}
+
+function restClock(sec?: number) {
+  const s = sec && sec > 0 ? sec : 90;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function kindOf(block: WorkoutBlock): PartKind {
+  if (block.kind === 'warmup') return 'warmup';
+  if (block.kind === 'cooldown') return 'cooldown';
+  if (block.kind === 'finisher' || METCON_IDS.has(block.formatId)) return 'finisher';
+  if (block.formatId === 'superset' || block.exercises.length > 1) return 'superset';
+  return 'strength';
+}
+
+function partCopy(kind: PartKind, blocks: { block: WorkoutBlock }[]): { instruction: string; hint: string } {
+  const b = blocks[0]?.block;
+  const rest = restClock(b?.restSec);
+  if (kind === 'warmup') return { instruction: 'Easy pace through the list. Get warm, not tired.', hint: '' };
+  if (kind === 'cooldown') return { instruction: 'Walk easy until your breathing settles.', hint: '' };
+  if (kind === 'strength') return { instruction: `Do all sets of each move, rest ${rest} between sets.`, hint: '' };
+  if (kind === 'superset') {
+    const rounds = Math.max(1, ...blocks.flatMap(x => x.block.exercises.map(e => e.sets)));
+    return { instruction: `Do these back to back, rest ${rest} after each pair, ${rounds} rounds.`, hint: '' };
+  }
+  const c = b?.clock;
+  const mins = Math.round(c?.minutes || b?.restSec || 10);
+  const name = (b?.formatName || '').replace(/\(.*\)/, '').trim();
+  if (c?.mode === 'amrap' || b?.formatId === 'amrap') return { instruction: `${mins} min: as many rounds as you can of the moves below.`, hint: 'AMRAP' };
+  if (c?.mode === 'emom' || b?.formatId === 'emom' || b?.formatId === 'e2mom') {
+    const every = (c?.window ?? 60) >= 120 ? `Every ${(c?.window ?? 120) / 60} minutes` : 'Every minute on the minute';
+    return { instruction: `${every} for ${mins} min.`, hint: name || 'EMOM' };
+  }
+  if (c?.mode === 'tabata' || b?.formatId === 'tabata') return { instruction: `${c?.rounds ?? 8} rounds of ${c?.work ?? 20}s work and ${c?.rest ?? 10}s rest.`, hint: 'Tabata' };
+  if (c?.mode === 'interval') return { instruction: `${c?.rounds ?? 6} rounds of ${c?.work ?? 30}s hard and ${c?.rest ?? 60}s easy.`, hint: 'Intervals' };
+  return { instruction: `For time, cap ${mins} min.`, hint: name && !/for time/i.test(name) ? name : 'For time' };
+}
+
+/** Warm-up, then up to a few work parts, then cool-down. Consecutive straight sets share one part. */
+export function sessionParts(session: { blocks: WorkoutBlock[] }): SessionPart[] {
+  const grouped: { kind: PartKind; blocks: { block: WorkoutBlock; bi: number }[] }[] = [];
+  session.blocks.forEach((block, bi) => {
+    const kind = kindOf(block);
+    const last = grouped[grouped.length - 1];
+    const merge = last && last.kind === kind && (kind === 'strength' || kind === 'warmup' || kind === 'superset');
+    if (merge) last.blocks.push({ block, bi });
+    else grouped.push({ kind, blocks: [{ block, bi }] });
+  });
+  let n = 0;
+  return grouped.map(g => {
+    const work = g.kind === 'strength' || g.kind === 'superset' || g.kind === 'finisher';
+    if (work) n += 1;
+    const label = g.kind === 'strength' ? 'Strength' : g.kind === 'superset' ? 'Superset' : 'Finisher';
+    const copy = partCopy(g.kind, g.blocks);
+    return {
+      kind: g.kind,
+      title: g.kind === 'warmup' ? 'Warm-up' : g.kind === 'cooldown' ? 'Cool-down' : `Part ${n} · ${label}`,
+      instruction: copy.instruction,
+      hint: copy.hint,
+      metcon: g.kind === 'finisher',
+      blocks: g.blocks,
+    };
+  });
 }
 
 export function hms(sec: number) {
@@ -195,11 +298,13 @@ export function streakWeeks(state: AppState, date: string) {
 }
 
 export function readinessScore(state: AppState, date: string) {
-  const sessions = state.log.filter(l => l.kind === 'session').sort((a, b) => b.date.localeCompare(a.date));
+  const day = date.slice(0, 10);
+  if (state.log.some(l => l.date.slice(0, 10) === day)) return { score: 68, label: 'Already trained' };
+  const sessions = state.log.filter(l => l.kind === 'session' && l.date.slice(0, 10) < day).sort((a, b) => b.date.localeCompare(a.date));
   const last = sessions[0];
   if (!last) return { score: 88, label: 'Ready to train' };
-  const gap = daysBetween(last.date, date);
-  if (gap <= 0) return { score: 68, label: 'Already trained' };
+  const gap = daysBetween(last.date.slice(0, 10), day);
+  if (gap <= 0) return { score: 84, label: 'Ready to train' };
   if (gap >= 6) return { score: 90, label: 'Ready to train' };
   const hard = (last.results ?? []).filter(r => r.rating === 'hard').length;
   const denom = Math.max(1, last.results?.length ?? 1);
@@ -516,7 +621,10 @@ export function sessionFromPicks(d: Data, p: Profile, st: AppState, date: string
   const blocks: WorkoutBlock[] = [{
     id: 'warmup', kind: 'warmup', title: 'Warm-up', formatId: 'flow', formatName: wInfo.name, summary: wInfo.summary, howTo: wInfo.howTo,
     clock: { mode: 'countup', minutes: wmin }, rounds: 2,
-    exercises: warm.map(e => ({ exerciseId: e.id, name: e.name, sets: 1, reps: [e.dose === 'reps' ? 8 : 1], dose: e.dose, amount: e.dose === 'time' ? 20 : e.dose === 'distance' ? 20 : undefined, cue: e.cue, load: e.usesBag ? snapToBag(e, startEliMax(p) * 0.5, p, d.factors)?.load : undefined })),
+    exercises: warm.map(e => {
+      const light = e.usesBag ? snapToBag(e, startEliMax(p) * 0.35, p, d.factors) : null;
+      return { exerciseId: e.id, name: e.name, sets: 1, reps: [e.dose === 'reps' ? 8 : 1], dose: e.dose, amount: e.dose === 'time' ? 20 : e.dose === 'distance' ? 20 : undefined, cue: e.cue, load: light?.fits ? light.load : undefined };
+    }),
   }];
   items.forEach((it, idx) => {
     const ex = picks[idx];
@@ -547,12 +655,13 @@ export function recommendations(d: Data, p: Profile, st: AppState, date: string,
 }
 
 export function loadChoices(p: Profile, needsHandles: boolean) {
-  const bags = ownedLoads(p.bags, needsHandles).map(l => ({ key: `${l.bagId}:${l.weight}`, name: l.bagName, weight: l.weight, kind: 'bag' as const, load: l }));
-  const kbs = p.kettlebells.filter(k => k.weight > 0).map(k => ({
-    key: `kb:${k.id}`, name: 'Kettlebell', weight: k.weight, kind: 'kb' as const,
-    load: { bagId: k.id, bagName: 'Kettlebell', weight: k.weight, handles: true } as Load,
+  return ownedEquipment(p, needsHandles).map(l => ({
+    key: `${l.bagId}:${l.weight}`,
+    name: l.bagName,
+    weight: l.weight,
+    kind: (l.bagName === 'Kettlebell' ? 'kb' : 'bag') as 'bag' | 'kb',
+    load: l,
   }));
-  return [...bags, ...kbs].sort((a, b) => a.weight - b.weight);
 }
 
 export function lighterLoad(p: Profile, needsHandles: boolean, weight: number) {

@@ -3,7 +3,8 @@ import { useApp } from '../ctx';
 import { DATA, exById } from '../engine';
 import { BodyFig, Glyph, IconBack } from '../icons';
 import { MUSCLE_GROUPS, exercisesForGroups, musclesFor, orderExercises } from '../muscles';
-import { blockHead, sessionFromPicks } from '../plan';
+import { Linked } from '../Linked';
+import { sessionFromPicks, sessionParts } from '../plan';
 import { PRESETS, buildPreset, type PresetId } from '../presets';
 import { previewStrength } from '../preview';
 import { Rx } from '../Rx';
@@ -110,16 +111,21 @@ export function Build() {
         <>
           <div className="field">Name<input value={name} onChange={e => setName(e.target.value)} /></div>
           <p className="note">Sets, reps, load and rest come from your level, history and the bags you own. Change them after you start if you want.</p>
-          {session.blocks.filter(b => b.kind === 'main').map(b => (
-            <div key={b.id} className={b.exercises.length > 1 ? 'block ss' : 'block'}>
-              <div className="blockhead">{blockHead(b)}</div>
-              {b.exercises.map(ex => (
-                <div key={ex.exerciseId} className="exrow">
-                  <Glyph exerciseId={ex.exerciseId} pattern={exById(DATA, ex.exerciseId)?.pattern} size={44} />
-                  <div className="mid"><b>{ex.name}</b></div>
-                  <Rx ex={ex} units={profile.units} />
-                </div>
-              ))}
+          {sessionParts(session).filter(p => p.kind !== 'warmup' && p.kind !== 'cooldown').map(part => (
+            <div key={part.title} className="block" data-testid="part">
+              <div className="parthead">{part.title}</div>
+              <p className="partline">{part.instruction}</p>
+              {part.blocks.map(({ block }) => {
+                const cards = block.exercises.map(ex => (
+                  <div key={ex.exerciseId} className="exrow">
+                    <Glyph exerciseId={ex.exerciseId} pattern={exById(DATA, ex.exerciseId)?.pattern} size={44} name={ex.name} />
+                    <div className="mid"><b>{ex.name}</b></div>
+                    <Rx ex={ex} units={profile.units} hideSets={part.metcon} />
+                  </div>
+                ));
+                const linked = part.metcon || part.kind === 'superset' || block.exercises.length > 1;
+                return linked ? <Linked key={block.id}>{cards}</Linked> : <div key={block.id}>{cards}</div>;
+              })}
             </div>
           ))}
           <div className="dock">
