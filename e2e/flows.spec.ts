@@ -462,6 +462,50 @@ test('regenerate week changes open days and the day menu changes one day', async
   for (const day of one) if (day.date !== target!.date) expect(day.key).toBe(mid.find(d => d.date === day.date)?.key);
 });
 
+test('docks stay at the bottom and sheets open in view', async ({ page }) => {
+  const viewport = page.viewportSize()!;
+  const inView = async (locator: ReturnType<Page['locator']>, pinned: boolean) => {
+    const box = await locator.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom };
+    });
+    expect(box.top).toBeGreaterThanOrEqual(-1);
+    expect(box.bottom).toBeLessThanOrEqual(viewport.height + 1);
+    expect(box.bottom).toBeGreaterThan(viewport.height - 40);
+    if (pinned) expect(box.top).toBeGreaterThan(viewport.height * 0.7);
+  };
+  await page.locator('[data-type="strength"]').first().click();
+  await page.locator('.pad').evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await inView(page.locator('.dock').last(), true);
+  await page.getByRole('button', { name: /Options for/ }).first().click();
+  const sheet = page.getByTestId('sheet');
+  await expect(sheet).toBeVisible();
+  await inView(sheet, false);
+  await expect(page.getByRole('button', { name: 'Replace exercise' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add to superset' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove exercise' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByTestId('start-workout').click();
+  await leaveWarmup(page);
+  const skip = page.getByTestId('skip-rest');
+  if (await skip.isVisible().catch(() => false)) await skip.click();
+  await page.locator('.face b').first().click();
+  await expect(page.getByTestId('exercise-detail')).toBeVisible();
+  await expect(page.getByTestId('warmup-set').first()).toBeVisible();
+  await page.getByTestId('warmup-set').first().click();
+  await expect(page.getByTestId('warmup-set').first()).toHaveClass(/done/);
+  await page.locator('.pad').evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await inView(page.getByTestId('log-set'), true);
+  await page.getByTestId('set-num').first().click();
+  const row = page.getByTestId('set-row').first();
+  await expect(row).toHaveClass(/done/);
+  await expect(row).toHaveCSS('background-color', 'rgb(0, 212, 255)');
+  await page.getByTestId('set-num').first().click();
+  await expect(row).not.toHaveClass(/done/);
+  await page.getByTestId('reps-cell').first().click();
+  await inView(page.getByTestId('sheet'), false);
+});
+
 test('the workout is still there after a reload', async ({ page }) => {
   await page.locator('[data-type="strength"]').first().click();
   await page.getByTestId('start-workout').click();

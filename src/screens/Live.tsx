@@ -27,9 +27,10 @@ function applySetToggle(t: Today, block: WorkoutBlock, ei: number, i: number, re
   const roundDone = block.formatId === 'superset' && block.exercises.every((other, oei) => readMark(view, other, block.id, oei, i).logged);
   let restUntil = t.restUntil;
   let restFor = t.restFor;
+  let restHandoff = false;
   if (!logged) { restUntil = undefined; restFor = undefined; }
-  else if (straight || roundDone) { restUntil = Date.now() + restSec * 1000; restFor = ex.name; }
-  return { ...t, startedAt: logged ? (t.startedAt ?? Date.now()) : t.startedAt, marks, restUntil, restFor };
+  else if (straight || roundDone) { restUntil = Date.now() + restSec * 1000; restFor = ex.name; restHandoff = false; }
+  return { ...t, startedAt: logged ? (t.startedAt ?? Date.now()) : t.startedAt, marks, restUntil, restFor, restHandoff };
 }
 
 function SetChip({ n, on, label, onToggle, onEdit }: { n: number; on: boolean; label: string; onToggle: () => void; onEdit: () => void }) {
@@ -283,6 +284,7 @@ export function Logging() {
   const [restOpen, setRestOpen] = useState(false);
   const [armed, setArmed] = useState<number | null>(null);
   const [edit, setEdit] = useState<{ i: number; field: 'reps' | 'load' } | null>(null);
+  const [current, setCurrent] = useState(0);
   const key = today?.openKey || (session ? firstWorkKey(session) : '');
   const found = session ? findEx(session, key) : null;
   const ex = found?.ex;
@@ -453,12 +455,20 @@ export function Logging() {
           <div className="stable">
             <div className="shead"><span>Set</span><span>{ex.dose === 'reps' ? 'Reps' : 'Work'}</span><span>{unit}</span></div>
             {marks.map((m, i) => (
-              <div key={setKey(block.id, ei, i)} className={`srow ${m.logged ? 'done' : ''}`} data-testid="set-row"
+              <div key={setKey(block.id, ei, i)} className={`srow ${m.logged ? 'done' : ''} ${current === i ? 'current' : ''}`} data-testid="set-row"
                 onContextMenu={e => { e.preventDefault(); setArmed(i); }}>
-                <button className="snum" data-testid="set-num" aria-label={`Set ${i + 1}`}
+                <button className="snum" data-testid="set-num" aria-label={m.logged ? `Undo set ${i + 1}` : `Complete set ${i + 1}`}
                   onPointerDown={() => { const id = window.setTimeout(() => setArmed(i), 450); (window as unknown as { _arm?: number })._arm = id; }}
                   onPointerUp={() => window.clearTimeout((window as unknown as { _arm?: number })._arm)}
-                  onClick={() => setArmed(armed === i ? null : i)}
+                  onClick={() => {
+                    setCurrent(i);
+                    const k = setKey(block.id, ei, i);
+                    setToday(t => {
+                      if (!t) return t;
+                      const prev = readMark(t, ex, block.id, ei, i);
+                      return { ...t, marks: { ...t.marks, [k]: { ...prev, logged: !prev.logged } } };
+                    });
+                  }}
                 >{m.logged ? <IconCheck /> : i + 1}</button>
                 <button className="cell reps" data-testid="reps-cell" aria-label={`Reps for set ${i + 1}`} onClick={() => setEdit({ i, field: 'reps' })}>{m.reps}</button>
                 <button className="cell load" data-testid="load-cell" aria-label={`Load for set ${i + 1}`} onClick={() => setEdit({ i, field: 'load' })}>{m.weight || '—'}</button>

@@ -55,8 +55,10 @@ export function Progress() {
       {latest.length === 0 && <div className="empty">Your finished workouts and cardio land here.</div>}
       {latest.map(l => {
         const title = l.title || l.session?.dayName || l.offplan?.type || 'Workout';
-        const detail = l.kind === 'offplan'
-          ? `${l.seconds != null && l.seconds < 60 ? fmtElapsed(l.seconds) : `${l.offplan?.minutes ?? 0} min`}${l.distanceM ? ` · ${(l.distanceM / (profile.units === 'kg' ? 1000 : 1609.344)).toFixed(2)} ${profile.units === 'kg' ? 'km' : 'mi'}` : ''}`
+        const detail = l.seconds != null && l.seconds < 60
+          ? fmtElapsed(l.seconds)
+          : l.kind === 'offplan'
+          ? `${l.offplan?.minutes ?? 0} min${l.distanceM ? ` · ${(l.distanceM / (profile.units === 'kg' ? 1000 : 1609.344)).toFixed(2)} ${profile.units === 'kg' ? 'km' : 'mi'}` : ''}`
           : `${l.finisherScore ? `${l.finisherScore} · ` : ''}${l.session?.blockName ?? 'Session'} · ${l.session?.items.length ?? 0} exercises`;
         return (
           <button key={l.id} className="alt" onClick={() => go({ name: 'summary', id: l.id })}>

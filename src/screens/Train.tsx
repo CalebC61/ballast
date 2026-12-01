@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from '../ctx';
 import { DATA, buildSession, exById, weekStart } from '../engine';
 import { Glyph, IconDots, IconProfile, IconShare, Mark, Ring } from '../icons';
-import { countWork, loggedBlurb, muscleLine, readinessScore, sessionFromPicks } from '../plan';
+import { countWork, loggedBlurb, logsThisWeek, muscleLine, readinessScore, sessionFromPicks } from '../plan';
 import { cardioKindOf, discardInProgress, previewStrength } from '../preview';
 import { readSettings } from '../settings';
 import { TIMING } from '../timing';
@@ -108,7 +108,7 @@ export function Train() {
     toast({ text: `Switched to ${typeLabel(next)}` });
   }
 
-  const doneCount = week?.days.filter(d => !d.rest && doneSet.has(d.date)).length ?? 0;
+  const doneCount = logsThisWeek(state, date).length;
   const goal = week?.days.filter(d => !d.rest).length ?? profile.daysPerWeek;
   const menuDay = week?.days.find(d => d.date === dayMenu);
   const menuLogged = !!menuDay && doneSet.has(menuDay.date);
