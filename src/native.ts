@@ -28,6 +28,7 @@ export async function openExternal(url: string) {
 export async function prepareNativeShell() {
   if (!Capacitor.isNativePlatform()) return;
   try {
+    await StatusBar.setOverlaysWebView({ overlay: false });
     await StatusBar.setStyle({ style: Style.Dark });
     await StatusBar.setBackgroundColor({ color: '#000000' });
   } catch { /* the status bar plugin is Android-only at runtime */ }
