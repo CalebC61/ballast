@@ -3,60 +3,38 @@ import { useApp } from '../ctx';
 import { ClockFace } from '../ClockFace';
 import { Linked } from '../Linked';
 import { DATA, addDays, elapsedSeconds, exById, fmtClock, fmtDown, metconScore, type BlockExercise, type WorkoutBlock } from '../engine';
-import { Glyph, IconBack, IconCheck, IconHeart } from '../icons';
+import { IconBack, IconCheck, IconHeart } from '../icons';
 import {
-  defaultMark, findEx, firstWorkKey, historyFor, kcalFor, lighterLoad, loadChoices, nextAfterLog, prescribe, recommendations, removeAt, removeSetAt, replaceAt, sessionParts, setBlockRest, setExerciseLoad, setExerciseWeight, setKey, setSetReps, setSets, showsSetChips, tally, weekday,
+  defaultMark, doseLine, findEx, firstWorkKey, friendlyDate, historyFor, kcalFor, lighterLoad, loadChoices, nextAfterLog, prescribe, recommendations, removeAt, removeSetAt, replaceAt, sessionParts, setBlockRest, setExerciseLoad, setExerciseWeight, setKey, setSetReps, setSets, showsSetChips, tally, weekday,
   type SetMark,
 } from '../plan';
-import { Rx } from '../Rx';
 import { swipeCommit } from '../touch';
-import { DemoThumbs } from '../demo';
+import { DemoThumbs, thumbUrl } from '../demo';
+import { ExerciseLine, MoveThumb, moveClip } from '../move';
 import { today as todayDate, type Today } from '../today';
 import { useNow } from '../useNow';
 import { Sheet } from '../ui';
 import { Discard } from './Discard';
 
-function applySetToggle(t: Today, block: WorkoutBlock, ei: number, i: number, restSec: number): Today {
-  const ex = block.exercises[ei];
-  const k = setKey(block.id, ei, i);
-  const prev = readMark(t, ex, block.id, ei, i);
-  const logged = !prev.logged;
-  const marks = { ...t.marks, [k]: { ...prev, logged } };
-  const view = { ...t, marks };
-  const straight = block.formatId === 'strength';
-  const roundDone = block.formatId === 'superset' && block.exercises.every((other, oei) => readMark(view, other, block.id, oei, i).logged);
-  let restUntil = t.restUntil;
-  let restFor = t.restFor;
-  let restHandoff = false;
-  if (!logged) { restUntil = undefined; restFor = undefined; }
-  else if (straight || roundDone) { restUntil = Date.now() + restSec * 1000; restFor = ex.name; restHandoff = false; }
-  return { ...t, startedAt: logged ? (t.startedAt ?? Date.now()) : t.startedAt, marks, restUntil, restFor, restHandoff };
-}
-
-function SetChip({ n, on, label, onToggle, onEdit }: { n: number; on: boolean; label: string; onToggle: () => void; onEdit: () => void }) {
-  const timer = useRef<number | undefined>(undefined);
-  const held = useRef(false);
-  return (
-    <button
-      className={on ? 'setchip on' : 'setchip'}
-      aria-label={on ? `Undo set ${n}` : `Log set ${n}, ${label}`}
-      onPointerDown={e => {
-        e.stopPropagation();
-        held.current = false;
-        timer.current = window.setTimeout(() => { held.current = true; onEdit(); }, 450);
-      }}
-      onPointerUp={e => { e.stopPropagation(); window.clearTimeout(timer.current); }}
-      onPointerCancel={() => window.clearTimeout(timer.current)}
-      onClick={e => { e.stopPropagation(); if (!held.current) onToggle(); held.current = false; }}
-      onContextMenu={e => { e.preventDefault(); e.stopPropagation(); onEdit(); }}
-    >{on ? <IconCheck /> : n}</button>
-  );
+function handoff(t: Today, blockId: string): Today {
+  const parts = sessionParts(t.session).filter(p => p.kind !== 'cooldown');
+  const at = parts.findIndex(p => p.blocks.some(b => b.block.id === blockId));
+  const part = parts[at];
+  const next = parts[at + 1];
+  if (!part || !next) return t;
+  const done = part.blocks.every(({ block }) => block.exercises.every((ex, ei) => {
+    if (!showsSetChips(block)) return true;
+    return Array.from({ length: ex.sets }, (_, i) => readMark(t, ex, block.id, ei, i).logged).every(Boolean);
+  }));
+  if (!done) return t;
+  const rest = part.blocks.map(b => b.block.restSec).find(n => n != null) ?? 90;
+  return { ...t, restHandoff: true, restFor: next.title, restUntil: Date.now() + rest * 1000 };
 }
 
 function readMark(t: Today, ex: BlockExercise, blockId: string, ei: number, i: number): SetMark {
   const key = setKey(blockId, ei, i);
   if (t.marks?.[key]) return t.marks[key];
-  const drop = t.drops?.[key] ? Math.round((ex.load?.weight ?? 0) / 2) : undefined;
+  const drop = t.drops?.[key] ? Math.max(0, Math.round((ex.load?.weight ?? 0) * 0.8)) : undefined;
   const base = defaultMark(ex, i, drop);
   if (t.checked?.[key]) return { ...base, logged: true };
   return base;
@@ -75,8 +53,6 @@ export function Active() {
   }
   const current = parts[Math.min(pi, Math.max(0, parts.length - 1))];
   const upcoming = parts[pi + 1];
-  const work = parts.filter(p => p.kind !== 'warmup');
-  const workAt = parts.slice(0, pi + 1).filter(p => p.kind !== 'warmup').length;
   const startedTimer = useRef('');
   useEffect(() => {
     if (!current?.metcon || today?.sessionPauseAt) return;
@@ -144,19 +120,20 @@ export function Active() {
   }
   return (
     <div>
-      <div className="top">
+      <div className="top livehead">
         <button className="back" aria-label="Back" onClick={back}><IconBack /></button>
         <h1>{weekday(session.date)}</h1>
         <span className="grow" />
-        <div className="sessionclock" data-testid="session-elapsed">
-          <span>Elapsed</span>
-          <b>{fmtClock(elapsed)}</b>
-        </div>
+        {!clock.view && (
+          <div className="sessionclock" data-testid="session-elapsed">
+            <span>Elapsed</span>
+            <b>{fmtClock(elapsed)}</b>
+          </div>
+        )}
         <button className="ghost" data-testid="session-pause" onClick={sessionPaused ? resumeSession : pauseSession}>{sessionPaused ? 'Resume' : 'Pause'}</button>
       </div>
       <div className="banner">
         <div className="stats">
-          <div className="stat"><span>Duration</span><b className="neon">{fmt(elapsed)}</b></div>
           <div className="stat"><span>Energy</span><b>{kcal} kcal</b></div>
           <div className="stat"><span>Volume</span><b>{stats.volume.toLocaleString('en-US')} {profile.units}</b></div>
         </div>
@@ -175,40 +152,35 @@ export function Active() {
       <div className="exlist">
         {current && (
           <div data-testid="part">
-            {current.kind === 'warmup' ? <div className="parthead" data-testid="part-title">Warm-up</div> : <div className="parthead" data-testid="part-progress">Part {workAt} of {work.length}</div>}
-            {current.kind !== 'warmup' && <div className="parthead" data-testid="part-title">{current.title}</div>}
+            <div className="parthead" data-testid="part-title">{current.kind === 'warmup' ? 'Warm-up' : current.title}</div>
             <p className="partline" data-testid="part-instruction">{partLine(current.instruction, current.hint)}</p>
             {resting && today.restHandoff && upcoming && <p className="small muted" data-testid="up-next">Up next: {upcoming.title}</p>}
             {current.kind === 'warmup' && upcoming && <button className="chip" data-testid="start-part" onClick={() => goPart(pi + 1)}>Start {upcoming.title}</button>}
           </div>
         )}
         {current?.blocks.map(({ block, bi }) => {
-          const chips = showsSetChips(block);
           const cards = block.exercises.map((ex, ei) => {
                 const pat = exById(DATA, ex.exerciseId)?.pattern;
                 const marks = Array.from({ length: ex.sets }, (_, i) => readMark(today, ex, block.id, ei, i));
+                const done = marks.filter(m => m.logged).length;
                 return (
                   <SwipeRow key={`${block.id}-${ei}`} kind={block.kind} onOpen={() => open(block, ei)} onReplace={() => { setToday(t => t ? { ...t, openKey: `${block.id}:${ei}` } : t); go({ name: 'replace' }); }} onDelete={() => onDelete(bi, ei, ex.name)}>
-                    <Glyph exerciseId={ex.exerciseId} pattern={pat} size={48} name={ex.name} />
-                    <div className="mid">
-                      <b>{ex.name}</b>
-                      {ex.tag && <span className="pill ss" data-testid="pair-tag">{ex.tag}</span>}
-                      {chips && (
-                        <div className="setchips">
-                          {marks.map((m, i) => (
-                            <SetChip key={i} n={i + 1} label={ex.dose === 'distance' ? `${m.reps} m` : ex.dose === 'time' ? `${m.reps} s` : `${m.reps} reps`} on={m.logged} onEdit={() => open(block, ei)} onToggle={() => {
-                              const rest = block.restSec ?? profile.restAccessory ?? 90;
-                              setToday(t => t ? applySetToggle(t, block, ei, i, rest) : t);
-                            }} />
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <Rx ex={ex} units={profile.units} hideSets={current.metcon} />
+                    <ExerciseLine
+                      exerciseId={ex.exerciseId}
+                      name={ex.name}
+                      pattern={pat}
+                      detail={doseLine(ex, profile.units)}
+                      trailing={
+                        <span className="ticks" aria-label={`${done} of ${marks.length} sets`}>
+                          {ex.tag && <span className="pill ss" data-testid="pair-tag">{ex.tag}</span>}
+                          {marks.map((m, i) => <i key={i} className={m.logged ? 'on' : ''} />)}
+                        </span>
+                      }
+                    />
                   </SwipeRow>
                 );
               });
-          const linked = current.metcon || current.kind === 'superset' || block.exercises.length > 1;
+          const linked = current.kind !== 'warmup' && (current.metcon || current.kind === 'superset' || block.exercises.length > 1);
           return linked ? <Linked key={block.id}>{cards}</Linked> : <div key={block.id}>{cards}</div>;
         })}
       </div>
@@ -268,7 +240,6 @@ function SwipeRow({ kind, onOpen, onReplace, onDelete, children }: { kind?: stri
         }}
         onClick={() => { if (!moved.current) onOpen(); }}>
         {children}
-      <div className="scrollpad" />
       </div>
     </div>
   );
@@ -278,7 +249,8 @@ export function Logging() {
   const { today, setToday, profile, setProfile, state, back, go, route, clock } = useApp();
   const now = useNow(true);
   const session = today?.session;
-  const [showWarm, setShowWarm] = useState(true);
+  const [showWarm, setShowWarm] = useState(false);
+  const [videoOpen, setVideoOpen] = useState(false);
   const [showHist, setShowHist] = useState(false);
   const [loadsOpen, setLoadsOpen] = useState(route.name === 'logging' && route.focus === 'loads');
   const [restOpen, setRestOpen] = useState(false);
@@ -367,14 +339,16 @@ export function Logging() {
       const step = nextAfterLog(block.exercises.length, ei, last, block.exercises.map(e => e.sets));
       const warm = block.kind === 'warmup';
       const rest = block.restSec ?? profile.restAccessory ?? 90;
-      return {
+      const next = {
         ...t,
         startedAt: t.startedAt ?? Date.now(),
         marks: marksNext,
         openKey: `${block.id}:${step.nextEi}`,
         restUntil: !warm && step.rest ? Date.now() + rest * 1000 : t.restUntil,
         restFor: !warm && step.rest ? ex.name : t.restFor,
+        restHandoff: false,
       };
+      return warm ? next : handoff(next, block.id);
     });
   }
   function dropSet(index: number) {
@@ -404,35 +378,55 @@ export function Logging() {
   const tag = (n: number) => block.exercises[n]?.tag || `A${n + 1}`;
   const light = lighterLoad(profile, !!lib?.needsHandles, ex.load?.weight ?? 0);
   const editing = edit ? marks[edit.i] : undefined;
+  const clip = moveClip(ex.exerciseId);
   return (
     <div data-testid="exercise-detail">
-      <div className="detailhero">
-        <Glyph exerciseId={ex.exerciseId} pattern={lib?.pattern} size={220} name={ex.name} />
-        <div className="top detailbar">
-          <button className="back" aria-label="Back" onClick={back}><IconBack /></button>
-          <span className="grow" />
-          <button className="iconbtn" aria-label="Favorite" onClick={() => setProfile(p => ({ ...p, favorites: fav ? (p.favorites ?? []).filter(id => id !== ex.exerciseId) : [...(p.favorites ?? []), ex.exerciseId] }))}><IconHeart on={fav} /></button>
-        </div>
+      <div className="top stickybar">
+        <button className="back" aria-label="Back" onClick={back}><IconBack /></button>
+        <span className="grow" />
+        <button className="iconbtn" aria-label="Favorite" onClick={() => setProfile(p => ({ ...p, favorites: fav ? (p.favorites ?? []).filter(id => id !== ex.exerciseId) : [...(p.favorites ?? []), ex.exerciseId] }))}><IconHeart on={fav} /></button>
+      </div>
+      <div className="detailhero compact" style={clip ? { backgroundImage: `url(${thumbUrl(clip.id)})` } : undefined}>
+        {!clip && <MoveThumb exerciseId={ex.exerciseId} name={ex.name} pattern={lib?.pattern} size={72} />}
       </div>
       <h1 style={{ fontSize: 28, margin: '12px 0 4px' }}>{ex.name}</h1>
       {pair && <p className="pairline" data-testid="pair-step">{block.exercises.map((_, n) => tag(n)).join(' → ')}</p>}
-      {lib && <DemoThumbs exercise={lib} />}
       <div className="pills">
         {editable && <button data-testid="rest-pill" onClick={() => setRestOpen(true)}>Rest {String(Math.floor(restSec / 60)).padStart(2, '0')}:{String(restSec % 60).padStart(2, '0')}</button>}
+        <button data-testid="video-pill" onClick={() => setVideoOpen(true)}>Video</button>
         <button data-testid="history-pill" onClick={() => setShowHist(v => !v)}>History</button>
       </div>
-      {showHist && <div className="card hist" data-testid="history">{hist.length === 0 && <div className="muted">No history yet.</div>}{hist.slice(0, 4).map(h => <div key={h.date}><span>{h.date}</span><span>{h.weight ? `${h.weight} ${profile.units}` : ''} {h.reps.join('-')} {h.rating ?? ''}</span></div>)}</div>}
-      {!editable && (
-        <div data-testid="readonly-detail">
-          {clock.view && <ClockFace clock={clock} />}
-          {lib && <DemoThumbs exercise={lib} />}
-          <Rx ex={ex} units={profile.units} />
-          <p className="note">{ex.cue}</p>
-        </div>
-      )}
+      {showHist && <div className="card hist" data-testid="history">{hist.length === 0 && <div className="muted">No history yet.</div>}{hist.slice(0, 4).map(h => <div key={h.date}><span>{friendlyDate(h.date)}</span><span>{h.weight ? `${h.weight} ${profile.units}` : ''} {h.reps.join('-')} {h.rating ?? ''}</span></div>)}</div>}
       {editable && (
         <>
-          <div className="between"><b>Warm-up sets</b><button className="linkish" data-testid="warmup-toggle" onClick={() => setShowWarm(v => !v)}>{showWarm ? 'Hide' : 'Show'}</button></div>
+          <div className="h3">Working sets</div>
+          <div className="stable">
+            <div className="shead"><span>Set</span><span>{ex.dose === 'reps' ? 'Reps' : 'Work'}</span><span>{unit}</span></div>
+            {marks.map((m, i) => (
+              <div key={setKey(block.id, ei, i)} className={`srow ${m.logged ? 'done' : ''} ${current === i ? 'current' : ''}`} data-testid="set-row"
+                onContextMenu={e => { e.preventDefault(); setArmed(i); }}>
+                <button className="snum" data-testid="set-num" aria-label={m.logged ? `Undo set ${i + 1}` : `Complete set ${i + 1}`}
+                  onPointerDown={() => { const id = window.setTimeout(() => setArmed(i), 450); (window as unknown as { _arm?: number })._arm = id; }}
+                  onPointerUp={() => window.clearTimeout((window as unknown as { _arm?: number })._arm)}
+                  onClick={() => {
+                    setCurrent(i);
+                    const k = setKey(block.id, ei, i);
+                    setToday(t => {
+                      if (!t) return t;
+                      const prev = readMark(t, ex, block.id, ei, i);
+                      const next = { ...t, marks: { ...t.marks, [k]: { ...prev, logged: !prev.logged } } };
+                      return prev.logged ? { ...next, restHandoff: false } : handoff(next, block.id);
+                    });
+                  }}
+                >{m.logged ? <IconCheck /> : i + 1}</button>
+                <button className="cell reps" data-testid="reps-cell" aria-label={`Reps for set ${i + 1}`} onClick={() => setEdit({ i, field: 'reps' })}>{m.reps}</button>
+                <button className="cell load" data-testid="load-cell" aria-label={`Load for set ${i + 1}`} onClick={() => setEdit({ i, field: 'load' })}>{m.weight || '—'}</button>
+                {armed === i && <button className="danger" data-testid="delete-set" onClick={() => dropSet(i)}>Delete set</button>}
+              </div>
+            ))}
+            <button className="addset" data-testid="add-set" onClick={() => setToday(t => t ? { ...t, session: setSets(t.session, bi, ei, ex.sets + 1) } : t)}>+ Add Set</button>
+          </div>
+          <button className="between warmline" data-testid="warmup-toggle" onClick={() => setShowWarm(v => !v)}><b>Warm-up sets</b><span className="small muted">{showWarm ? 'Hide' : 'Show'}</span></button>
           {showWarm && (
             <div className="card" data-testid="warmup-sets">
               <p className="small muted">Easy passes. They are not saved as working sets.</p>
@@ -451,37 +445,23 @@ export function Logging() {
               })}
             </div>
           )}
-          <div className="h3">Working sets</div>
-          <div className="stable">
-            <div className="shead"><span>Set</span><span>{ex.dose === 'reps' ? 'Reps' : 'Work'}</span><span>{unit}</span></div>
-            {marks.map((m, i) => (
-              <div key={setKey(block.id, ei, i)} className={`srow ${m.logged ? 'done' : ''} ${current === i ? 'current' : ''}`} data-testid="set-row"
-                onContextMenu={e => { e.preventDefault(); setArmed(i); }}>
-                <button className="snum" data-testid="set-num" aria-label={m.logged ? `Undo set ${i + 1}` : `Complete set ${i + 1}`}
-                  onPointerDown={() => { const id = window.setTimeout(() => setArmed(i), 450); (window as unknown as { _arm?: number })._arm = id; }}
-                  onPointerUp={() => window.clearTimeout((window as unknown as { _arm?: number })._arm)}
-                  onClick={() => {
-                    setCurrent(i);
-                    const k = setKey(block.id, ei, i);
-                    setToday(t => {
-                      if (!t) return t;
-                      const prev = readMark(t, ex, block.id, ei, i);
-                      return { ...t, marks: { ...t.marks, [k]: { ...prev, logged: !prev.logged } } };
-                    });
-                  }}
-                >{m.logged ? <IconCheck /> : i + 1}</button>
-                <button className="cell reps" data-testid="reps-cell" aria-label={`Reps for set ${i + 1}`} onClick={() => setEdit({ i, field: 'reps' })}>{m.reps}</button>
-                <button className="cell load" data-testid="load-cell" aria-label={`Load for set ${i + 1}`} onClick={() => setEdit({ i, field: 'load' })}>{m.weight || '—'}</button>
-                {armed === i && <button className="danger" data-testid="delete-set" onClick={() => dropSet(i)}>Delete set</button>}
-              </div>
-            ))}
-            <button className="addset" data-testid="add-set" onClick={() => setToday(t => t ? { ...t, session: setSets(t.session, bi, ei, ex.sets + 1) } : t)}>+ Add Set</button>
-          </div>
           <label className="field">Notes
             <textarea data-testid="exercise-notes" value={today.notes?.[ex.exerciseId] ?? ''} onChange={e => setToday(t => t ? { ...t, notes: { ...t.notes, [ex.exerciseId]: e.target.value } } : t)} placeholder="Anything to remember" />
           </label>
           <div className="scrollpad" />
         </>
+      )}
+      {!editable && (
+        <div data-testid="readonly-detail">
+          {clock.view && <ClockFace clock={clock} />}
+          <p className="note">{ex.cue}</p>
+          <p className="small muted">{doseLine(ex, profile.units)}</p>
+        </div>
+      )}
+      {videoOpen && (
+        <Sheet title="Video" subtitle={ex.name} onClose={() => setVideoOpen(false)}>
+          {lib ? <DemoThumbs exercise={lib} /> : <p className="note">No demo for this move.</p>}
+        </Sheet>
       )}
       {editable && (
         <div className="dock">
@@ -590,8 +570,8 @@ export function Replace() {
             });
             back();
           }}>
-            <Glyph exerciseId={e.id} pattern={e.pattern} size={44} />
-            <div className="mid"><b>{e.name}</b><div className="small muted">{e.pattern}{pr.load ? ` · ${pr.load.weight} ${profile.units}` : ''}</div></div>
+            <MoveThumb exerciseId={e.id} name={e.name} pattern={e.pattern} size={44} />
+            <div className="mid"><b className="ename">{e.name}</b><div className="small muted">{e.pattern}{pr.load ? ` · ${pr.load.weight} ${profile.units}` : ''}</div></div>
           </button>
         );
       })}

@@ -89,19 +89,61 @@ export function muscleLine(session: Session, n = 4) {
 }
 
 export function countWork(session: Session) {
-  let exercises = 0, sets = 0;
+  let exercises = 0, warm = 0, sets = 0;
   for (const b of session.blocks) {
     if (b.kind === 'cooldown') continue;
-    for (const ex of b.exercises) { exercises++; if (b.kind !== 'warmup') sets += ex.sets; }
+    for (const ex of b.exercises) {
+      if (b.kind === 'warmup') warm++;
+      else { exercises++; sets += ex.sets; }
+    }
   }
-  return { exercises, sets };
+  return { exercises, warm, sets };
+}
+
+/** One muted line under a move: `4 × 10/9/8 · 60 lb`. */
+export function doseLine(ex: { sets: number; reps: number[]; dose: string; amount?: number | string; load?: { weight: number } }, units: string) {
+  let work: string;
+  if (ex.dose === 'distance') work = `${typeof ex.amount === 'number' ? ex.amount : 20} m`;
+  else if (ex.dose === 'time') work = `${typeof ex.amount === 'number' ? ex.amount : 30} s`;
+  else {
+    const r = ex.reps.length ? ex.reps : [8];
+    work = r.every(n => n === r[0]) ? String(r[0]) : r.join('/');
+  }
+  const body = ex.sets > 1 ? `${ex.sets} × ${work}` : work;
+  return ex.load?.weight ? `${body} · ${ex.load.weight} ${units}` : body;
+}
+
+export function friendlyDate(iso: string) {
+  const day = iso.slice(0, 10);
+  const d = new Date(`${day}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return day;
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+/** Under a minute stays in seconds. Longer efforts stay in minutes. */
+export function fmtDuration(seconds?: number | null, minutes?: number | null) {
+  if (seconds != null && seconds > 0 && seconds < 60) return fmtElapsed(seconds);
+  if (seconds != null && seconds >= 60) return `${Math.max(1, Math.round(seconds / 60))} min`;
+  if (minutes != null && minutes > 0) return `${minutes} min`;
+  return '';
+}
+
+export function loggedMoveCount(entry: { results?: { repsDone?: number[] }[] }) {
+  return (entry.results ?? []).filter(r => (r.repsDone?.length ?? 0) > 0).length;
+}
+
+export function blockShape(session: Session) {
+  return session.blocks.map(b => `${b.kind}:${b.formatId}:${b.exercises.map(e => e.exerciseId).join(',')}`).join('|');
 }
 
 export function freshIds(state: AppState, session: Session) {
   const seen = new Set<string>();
   for (const l of state.log) for (const i of l.session?.items ?? []) seen.add(i.exerciseId);
   const ids = new Set<string>();
-  for (const b of session.blocks) for (const ex of b.exercises) if (!seen.has(ex.exerciseId)) ids.add(ex.exerciseId);
+  for (const b of session.blocks) {
+    if (b.kind === 'warmup' || b.kind === 'cooldown') continue;
+    for (const ex of b.exercises) if (!seen.has(ex.exerciseId)) ids.add(ex.exerciseId);
+  }
   return ids;
 }
 
@@ -331,7 +373,8 @@ export function setsByMuscle(state: AppState, date: string) {
     if (l.kind === 'offplan') { acc.Engine += 1; continue; }
     for (const item of l.session?.items ?? []) {
       const res = l.results?.find(r => r.exerciseId === item.exerciseId);
-      const sets = res?.repsDone?.length || item.sets;
+      const sets = res?.repsDone?.length ?? 0;
+      if (!sets) continue;
       const pat = exById(DATA, item.exerciseId)?.pattern ?? '';
       for (const [m, w] of Object.entries(patternMuscles(pat))) acc[m] = (acc[m] ?? 0) + w * sets;
     }
@@ -609,9 +652,13 @@ export function setRepTarget(session: Session, bi: number, ei: number, reps: num
 export function supersetWithNeighbor(session: Session, bi: number, ei: number): Session {
   const s = structuredClone(session);
   const rows: { bi: number; ei: number }[] = [];
-  s.blocks.forEach((b, i) => { if (b.kind !== 'cooldown') b.exercises.forEach((_, j) => rows.push({ bi: i, ei: j })); });
+  s.blocks.forEach((b, i) => {
+    if (b.kind === 'warmup' || b.kind === 'cooldown') return;
+    b.exercises.forEach((_, j) => rows.push({ bi: i, ei: j }));
+  });
   const idx = rows.findIndex(r => r.bi === bi && r.ei === ei);
-  const neighbor = rows[idx - 1] ?? rows[idx + 1];
+  if (idx < 0) return s;
+  const neighbor = rows[idx + 1] ?? rows[idx - 1];
   if (!neighbor || neighbor.bi === bi) return s;
   const [ex] = s.blocks[bi].exercises.splice(ei, 1);
   if (!ex) return s;

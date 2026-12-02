@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../ctx';
-import { formatDist } from '../plan';
+import { fmtDuration, formatDist, friendlyDate } from '../plan';
 
 export function Feed() {
   const { state, setState, profile, go } = useApp();
@@ -11,11 +11,11 @@ export function Feed() {
   return (
     <div>
       <div className="top"><h1>Feed</h1></div>
-      {items.length === 0 && <div className="empty">Finish a workout and it will show up here.</div>}
+      {items.length === 0 && <div className="empty" data-testid="feed-empty">Nothing here yet. Finish a workout and it shows up in your feed.</div>}
       {items.map(l => {
         const title = l.title || l.session?.dayName || l.offplan?.type || 'Workout';
         const bits = [
-          l.seconds ? `${Math.round(l.seconds / 60)} min` : l.offplan ? `${l.offplan.minutes} min` : '',
+          fmtDuration(l.seconds, l.offplan?.minutes ?? l.session?.minutes),
           l.distanceM ? formatDist(l.distanceM, profile.units) : '',
           l.kcal ? `${l.kcal} kcal` : '',
           l.volume ? `${l.volume.toLocaleString('en-US')} ${profile.units}` : '',
@@ -23,7 +23,7 @@ export function Feed() {
         ].filter(Boolean);
         return (
           <article key={l.id} className="card">
-            <button className="item" style={{ borderTop: 0, paddingTop: 0 }} onClick={() => go({ name: 'summary', id: l.id })}><b>{title}</b><span className="small muted">{l.date}</span></button>
+            <button className="item" style={{ borderTop: 0, paddingTop: 0 }} onClick={() => go({ name: 'summary', id: l.id })}><b>{title}</b><span className="small muted">{friendlyDate(l.date)}</span></button>
             <div className="meta">{bits.join(' · ') || 'Logged'}</div>
             {l.note && <p className="note">{l.note}</p>}
             {noteFor === l.id && (

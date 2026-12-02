@@ -59,6 +59,19 @@ describe('programs', () => {
           if (lib?.equipment === 'kettlebell') expect(profile(prog.id).kettlebells.some(k => k.weight > 0)).toBe(true);
         }
       }
+      const types = training.map(d => d.type);
+      const allowed = new Set([...(prog.formats ?? []), 'strength', 'jog']);
+      if (prog.id === 'engine') {
+        expect(types.some(t => ['emom', 'amrap', 'tabata', 'intervals', 'e2mom'].includes(t)), prog.id).toBe(true);
+        expect(types.some(t => t === 'run' || t === 'jog'), prog.id).toBe(false);
+      }
+      if (prog.id === 'sandbag') {
+        expect(types.some(t => t === 'strength'), prog.id).toBe(true);
+        expect(types.some(t => t === 'run' || t === 'jog'), prog.id).toBe(false);
+      }
+      if (prog.id === 'engine' || prog.id === 'sandbag') {
+        for (const type of types) expect(allowed.has(type) || ['emom', 'amrap', 'tabata', 'intervals', 'e2mom', 'fortime', 'strength'].includes(type), `${prog.id} ${type}`).toBe(true);
+      }
     }
   });
 

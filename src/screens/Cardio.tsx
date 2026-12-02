@@ -12,6 +12,7 @@ import { runElapsed } from '../track';
 import { newId, today as todayDate, type RunKind } from '../today';
 import { useNow } from '../useNow';
 import { Discard } from './Discard';
+import { ConfirmDialog } from '../ui';
 
 const LABEL: Record<RunKind, string> = { run: 'Run', jog: 'Jog', ruck: 'Ruck', hiit: 'Intervals' };
 
@@ -71,6 +72,7 @@ export function Cardio() {
   const [restSec, setRestSec] = useState(10);
   const [rounds, setRounds] = useState(8);
   const [more, setMore] = useState(false);
+  const [shortAsk, setShortAsk] = useState<number | null>(null);
   const now = useNow(!!run && !run.pauseAt);
   const elapsed = run ? runElapsed(run, now) : 0;
   const shown = (() => {
@@ -108,15 +110,10 @@ export function Cardio() {
     setRun(r => r?.pauseAt ? { ...r, pausedAcc: r.pausedAcc + Date.now() - r.pauseAt, pauseAt: null } : r);
     if (clock.cfg && !clock.running) clock.resume();
   }
-  function finish() {
+  function finish(force = false) {
     if (!run) return;
     const seconds = Math.max(1, Math.round(elapsed || clock.elapsed || 0));
-    if (seconds < 60 && !confirm(`This was only ${seconds} seconds. Save it as its own session?`)) {
-      setRun(null);
-      clock.clear();
-      go({ name: 'train' });
-      return;
-    }
+    if (seconds < 60 && !force) { setShortAsk(seconds); return; }
     const minutes = Math.max(0, Math.round(seconds / 60));
     const kcal = kcalFor(minutes, profile.bodyweight, profile.units, run.kind === 'hiit' ? 'hiit' : run.kind);
     const id = newId();
@@ -205,9 +202,18 @@ export function Cardio() {
           <div className="dock">
             <Discard />
             {run.pauseAt ? <button className="ghost" onClick={resume}>Resume</button> : <button className="ghost" onClick={pause}>Pause</button>}
-            <button className="primary" data-testid="finish-workout" onClick={finish}>Finish</button>
+            <button className="primary" data-testid="finish-workout" onClick={() => finish()}>Finish</button>
           </div>
         </>
+      )}
+      {shortAsk != null && (
+        <ConfirmDialog
+          title="Save this short session?"
+          body={`This was only ${shortAsk} seconds. Save it as its own session?`}
+          confirmLabel="Save"
+          onCancel={() => { setShortAsk(null); setRun(null); clock.clear(); go({ name: 'train' }); }}
+          onConfirm={() => { setShortAsk(null); finish(true); }}
+        />
       )}
     </div>
   );

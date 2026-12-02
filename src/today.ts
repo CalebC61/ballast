@@ -61,10 +61,10 @@ export const today = () => {
 };
 export const newId = () => Math.random().toString(36).slice(2, 10);
 export const blankProfile = (): Profile => ({
-  units: 'lb', bodyweight: 0, bags: [], kettlebells: [], kbSandbags: [], experience: 2, programId: 'hybrid', eventDate: '', startDate: today(),
-  daysPerWeek: 4, sessionMinutes: TIMING.defaultMinutes, restCompound: 120, restAccessory: 90, excluded: [], painAreas: [], unlockAdvanced: false, favorites: [], name: '', notify: false,
-  trainingDays: [0, 1, 3, 4], preferredTypes: ['strength', 'emom', 'amrap', 'run', 'ruck'],
-  goal: 'general', variety: 'strict', ruckConservative: false,
+  units: 'lb', bodyweight: 0, bags: [], kettlebells: [], kbSandbags: [], experience: 2, programId: 'sandbag', eventDate: '', startDate: today(),
+  daysPerWeek: 3, sessionMinutes: TIMING.defaultMinutes, restCompound: 120, restAccessory: 90, excluded: [], painAreas: [], unlockAdvanced: false, favorites: [], name: '', notify: false,
+  trainingDays: [0, 2, 4], preferredTypes: ['strength', 'emom'],
+  goal: 'strength', variety: 'strict', ruckConservative: false,
 });
 export const emptyState = (): AppState => ({ patterns: {}, paused: {}, weekSetAdj: 0, log: [], workouts: [], weightLog: [] });
 

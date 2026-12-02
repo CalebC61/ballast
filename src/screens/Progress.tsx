@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useApp } from '../ctx';
 import { DATA, exById } from '../engine';
 import { BodyFig, Ring } from '../icons';
-import { fmtElapsed, levelFromXp, logsThisWeek, muscleZone, patternMuscles, setsByMuscle, streakWeeks, totalXp, weekDates } from '../plan';
+import { fmtDuration, friendlyDate, levelFromXp, loggedMoveCount, logsThisWeek, muscleZone, patternMuscles, setsByMuscle, streakWeeks, totalXp, weekDates } from '../plan';
 import { loggedDates } from '../week';
 import { Sheet } from '../ui';
 import { today as todayDate } from '../today';
@@ -20,7 +20,8 @@ export function Progress() {
   const muscles = setsByMuscle(state, date);
   const latest = [...state.log].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
   const planned = week?.days.filter(d => !d.rest) ?? [];
-  const weekCount = logsThisWeek(state, date).length;
+  const sessions = logsThisWeek(state, date).length;
+  const weekCount = planned.filter(d => logged.has(d.date)).length;
   const weekGoal = planned.length || goal;
   const [levelOpen, setLevelOpen] = useState(false);
   const [muscle, setMuscle] = useState<string | null>(null);
@@ -39,7 +40,7 @@ export function Progress() {
         <div className="dayrings" style={{ marginTop: 10 }}>
           {days.map((d, i) => <button key={d} className={`day ${logged.has(d) ? 'on' : ''}`} onClick={() => { const hit = state.log.find(l => l.date === d); if (hit) go({ name: 'summary', id: hit.id }); else toast({ text: 'Nothing logged that day' }); }}><i>{DAY[i]}</i></button>)}
         </div>
-        <div className="small muted" style={{ marginTop: 8 }}>{weekCount} session{weekCount === 1 ? '' : 's'} logged this week</div>
+        <div className="small muted" style={{ marginTop: 8 }}>{sessions} session{sessions === 1 ? '' : 's'} logged this week</div>
       </div>
       <div className="h3">Sets per muscle</div>
       <div className="grid4">
@@ -55,14 +56,16 @@ export function Progress() {
       {latest.length === 0 && <div className="empty">Your finished workouts and cardio land here.</div>}
       {latest.map(l => {
         const title = l.title || l.session?.dayName || l.offplan?.type || 'Workout';
+        const when = friendlyDate(l.date);
+        const moves = loggedMoveCount(l);
         const detail = l.seconds != null && l.seconds < 60
-          ? fmtElapsed(l.seconds)
+          ? fmtDuration(l.seconds)
           : l.kind === 'offplan'
-          ? `${l.offplan?.minutes ?? 0} min${l.distanceM ? ` · ${(l.distanceM / (profile.units === 'kg' ? 1000 : 1609.344)).toFixed(2)} ${profile.units === 'kg' ? 'km' : 'mi'}` : ''}`
-          : `${l.finisherScore ? `${l.finisherScore} · ` : ''}${l.session?.blockName ?? 'Session'} · ${l.session?.items.length ?? 0} exercises`;
+          ? `${fmtDuration(l.seconds, l.offplan?.minutes)}${l.distanceM ? ` · ${(l.distanceM / (profile.units === 'kg' ? 1000 : 1609.344)).toFixed(2)} ${profile.units === 'kg' ? 'km' : 'mi'}` : ''}`
+          : `${l.finisherScore && l.finisherScore !== 'Unfinished' ? `${l.finisherScore} · ` : ''}${moves} logged`;
         return (
           <button key={l.id} className="alt" onClick={() => go({ name: 'summary', id: l.id })}>
-            <div><b>{title}</b><div className="small muted">{l.date} · {detail}</div></div>
+            <div><b>{title}</b><div className="small muted">{when} · {detail}</div></div>
           </button>
         );
       })}

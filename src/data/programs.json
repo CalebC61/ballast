@@ -64,6 +64,11 @@
     "goal": "strength",
     "weeks": 8,
     "daysPerWeek": 4,
+    "splits": {
+      "3": ["S", "C", "S"],
+      "4": ["S", "S", "C", "S"],
+      "5": ["S", "C", "S", "S", "C"]
+    },
     "blocks": [
       { "name": "Base", "weeks": 4, "repRange": [6, 10], "rir": 2, "focus": "Heavy sandbag strength", "deload": false },
       { "name": "Deload", "weeks": 1, "repRange": [6, 8], "rir": 4, "focus": "Fewer sets, same lifts", "deload": true },
@@ -113,9 +118,9 @@
     "weeks": 8,
     "daysPerWeek": 4,
     "splits": {
-      "3": ["C", "I", "E"],
-      "4": ["C", "I", "E", "C"],
-      "5": ["C", "E", "I", "C", "E"]
+      "3": ["C", "I", "C"],
+      "4": ["C", "I", "C", "C"],
+      "5": ["C", "I", "C", "I", "C"]
     },
     "blocks": [
       { "name": "Build", "weeks": 4, "repRange": [8, 12], "rir": 3, "focus": "Repeatable hard pieces", "deload": false },

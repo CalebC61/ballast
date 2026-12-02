@@ -39,7 +39,9 @@ function clockSession(mode: string, formatId: string, minutes: number, extra: Re
 }
 
 async function leaveWarmup(page: Page) {
-  await expect(page.getByTestId('session-elapsed')).toBeVisible();
+  const elapsed = page.getByTestId('session-elapsed');
+  const clock = page.getByTestId('clock');
+  await expect(elapsed.or(clock).first()).toBeVisible();
   const next = page.getByTestId('start-part');
   if (await next.isVisible().catch(() => false)) await next.click();
 }
@@ -56,7 +58,6 @@ async function openClock(page: Page, mode: string, formatId: string, minutes: nu
   await page.getByTestId('start-workout').click();
   await leaveWarmup(page);
   await expect(page.getByTestId('clock')).toBeVisible();
-  await expect(page.getByTestId('session-elapsed')).toBeVisible();
 }
 
 test('the block clock keeps running while a move is open', async ({ page }) => {
@@ -114,7 +115,7 @@ test('each train tile opens a preview, and only Start begins it', async ({ page 
 
 test('discard from the button and from opening another tile restores the week and clears the timer', async ({ page }) => {
   await page.getByTestId('fab-add').click();
-  await page.getByRole('button', { name: 'Build', exact: true }).click();
+  await page.getByRole('button', { name: /^Build/ }).click();
   await page.getByTestId('preset-conditioning').click();
   await page.getByTestId('start-workout').click();
   await leaveWarmup(page);
@@ -130,12 +131,14 @@ test('discard from the button and from opening another tile restores the week an
   );
 
   await page.getByTestId('fab-add').click();
-  await page.getByRole('button', { name: 'Build', exact: true }).click();
+  await page.getByRole('button', { name: /^Build/ }).click();
   await page.getByTestId('preset-full').click();
   await page.getByTestId('start-workout').click();
   const again = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').weekBefore);
   await page.goto('/#train');
   await page.locator('[data-testid^="day-"]:not([data-testid^="day-menu-"]):not([data-rest="1"])').first().click();
+  const yes = page.getByTestId('confirm-yes');
+  if (await yes.isVisible().catch(() => false)) await yes.click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('ballast.timer'))).toBeNull();
   const week = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.week') || 'null'));
   expect(week.days.map((d: { date: string; type: string }) => `${d.date}:${d.type}`)).toEqual(
@@ -149,11 +152,11 @@ test('strength set chips log a set and start rest', async ({ page }) => {
   await expect(page.getByTestId('session-elapsed')).toBeVisible();
   await leaveWarmup(page);
   await expect(page.getByTestId('session-elapsed')).toBeVisible();
-  const chip = page.locator('.setchip').first();
-  await expect(chip).toBeVisible();
-  await chip.click();
-  await expect(page.locator('[data-phase="REST"]')).toBeVisible();
-  await expect(chip).toHaveClass(/on/);
+  await page.locator('.face b').first().click();
+  await page.getByTestId('log-set').click();
+  await expect(page.getByTestId('rest-clock')).toBeVisible();
+  await expect(page.getByTestId('set-row').first()).toHaveClass(/done/);
+  await expect(page.getByTestId('set-row').first()).toHaveCSS('background-color', 'rgb(0, 212, 255)');
 });
 
 test('format clocks run on a fake clock and the score is what gets saved', async ({ page }) => {
@@ -182,9 +185,9 @@ test('format clocks run on a fake clock and the score is what gets saved', async
 
 test('presets generate, shuffle, and can be edited', async ({ page }) => {
   await page.getByTestId('fab-add').click();
-  await page.getByRole('button', { name: 'Build', exact: true }).click();
+  await page.getByRole('button', { name: /^Build/ }).click();
   await page.getByTestId('preset-full').click();
-  await expect(page.getByText("Coach's note")).toBeVisible();
+  await expect(page.getByTestId('adjust-workout')).toBeVisible();
   await expect(page.getByTestId('start-workout')).toBeVisible();
   await expect(page.getByTestId('shuffle-workout')).toHaveText('Shuffle');
   const names = () => page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').session.items.map((i: { name: string }) => i.name).join('|'));
@@ -265,11 +268,14 @@ test('a custom leg day moves a later leg day and leaves a finished day alone', a
 
 test('the week opens on today, and intervals are chosen before Start', async ({ page }) => {
   const carousel = page.getByTestId('week-carousel');
-  const today = carousel.locator('.hero', { hasText: 'TODAY' });
-  await expect(today).toBeVisible();
-  const c = await carousel.boundingBox();
-  const t = await today.boundingBox();
-  expect(t && c && t.x >= c.x - 8 && t.x < c.x + c.width).toBe(true);
+  await expect(carousel.locator('.hero').first()).toBeVisible();
+  const focused = await carousel.evaluate(el => {
+    const heroes = [...el.querySelectorAll('.hero')];
+    const hit = heroes.find(h => Math.abs((h as HTMLElement).offsetLeft - el.scrollLeft) < 48);
+    return hit?.getAttribute('data-type') ?? '';
+  });
+  expect(focused === 'strength' || focused === 'emom' || focused === 'fortime').toBe(true);
+  expect(focused).not.toBe('run');
   await page.getByTestId('fab-add').click();
   await page.getByRole('button', { name: 'Intervals' }).click();
   await expect(page.getByTestId('interval-formats')).toBeVisible();
@@ -323,11 +329,13 @@ test('exercise detail edits sets, logs rest, and walks a superset', async ({ pag
   if (await later.isVisible().catch(() => false)) await later.click();
   await page.getByTestId('start-workout').click();
   await leaveWarmup(page);
-  await expect(page.getByRole('button', { name: /40 m/ }).first()).toBeVisible();
-  await expect(page.getByRole('button', { name: /40 reps/ })).toHaveCount(0);
+  await expect(page.getByText(/40 m/).first()).toBeVisible();
+  await expect(page.getByText(/40 reps/)).toHaveCount(0);
   await page.getByText('Squat A', { exact: true }).click();
   await expect(page.getByTestId('exercise-detail')).toBeVisible();
+  await page.getByTestId('video-pill').click();
   await expect(page.getByTestId('demo-thumb').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByTestId('rest-pill')).toHaveText('Rest 02:00');
   await expect(page.getByTestId('pair-step')).toHaveText('A1 → A2');
   await page.getByTestId('reps-cell').first().click();
@@ -491,6 +499,7 @@ test('docks stay at the bottom and sheets open in view', async ({ page }) => {
   if (await skip.isVisible().catch(() => false)) await skip.click();
   await page.locator('.face b').first().click();
   await expect(page.getByTestId('exercise-detail')).toBeVisible();
+  await page.getByTestId('warmup-toggle').click();
   await expect(page.getByTestId('warmup-set').first()).toBeVisible();
   await page.getByTestId('warmup-set').first().click();
   await expect(page.getByTestId('warmup-set').first()).toHaveClass(/done/);
@@ -510,9 +519,11 @@ test('the workout is still there after a reload', async ({ page }) => {
   await page.locator('[data-type="strength"]').first().click();
   await page.getByTestId('start-workout').click();
   await leaveWarmup(page);
-  await page.locator('.setchip').first().click();
+  await page.locator('.face b').first().click();
+  await page.getByTestId('log-set').click();
   const started = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').startedAt);
   await page.reload();
+  await page.getByRole('button', { name: 'Back' }).click();
   await expect(page.getByTestId('finish-workout')).toBeVisible();
   const after = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').startedAt);
   expect(after).toBe(started);

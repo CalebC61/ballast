@@ -39,16 +39,33 @@ function pick(d: Data, p: Profile, st: AppState, date: string, patterns: string[
   return chosen;
 }
 
-function pairTail(session: Session) {
+/** Keep the first lift alone, then pair the rest so a day stays within three parts. */
+function shapeParts(session: Session) {
   const mains = session.blocks.filter(b => b.kind === 'main');
-  if (mains.length < 3) return;
-  const prev = mains[mains.length - 2];
-  const tail = mains[mains.length - 1];
-  prev.exercises.push(...tail.exercises);
-  prev.formatId = 'superset';
-  prev.formatName = 'Superset';
-  prev.exercises.forEach((ex, i) => { ex.tag = `A${i + 1}`; });
-  session.blocks = session.blocks.filter(b => b !== tail);
+  if (mains.length <= 3) return;
+  const rest = mains.slice(1);
+  const groups: typeof mains = [];
+  for (let i = 0; i < rest.length; i += 2) {
+    const block = rest[i];
+    const extra = rest[i + 1];
+    if (extra) {
+      block.exercises.push(...extra.exercises);
+      block.formatId = 'superset';
+      block.formatName = 'Superset';
+      session.blocks = session.blocks.filter(b => b !== extra);
+    }
+    block.exercises.forEach((ex, n) => { ex.tag = block.exercises.length > 1 ? `A${n + 1}` : undefined; });
+    groups.push(block);
+  }
+  while (session.blocks.filter(b => b.kind === 'main').length > 3 && groups.length > 1) {
+    const tail = groups.pop()!;
+    const prev = groups[groups.length - 1];
+    prev.exercises.push(...tail.exercises);
+    prev.formatId = 'superset';
+    prev.formatName = 'Superset';
+    prev.exercises.forEach((ex, n) => { ex.tag = `A${n + 1}`; });
+    session.blocks = session.blocks.filter(b => b !== tail);
+  }
 }
 
 function matchWarmup(d: Data, session: Session) {
@@ -70,7 +87,10 @@ function fullBody(d: Data, p: Profile, st: AppState, date: string, minutes: numb
   const used = new Set<string>();
   const push = seed % 2 === 0 ? ['hpress', 'vpress'] : ['vpress', 'hpress'];
   const trunk = seed % 2 === 0 ? ['carry', 'core'] : ['core', 'carry'];
-  const slots: string[][] = [['squat', 'lunge'], ['hinge'], push, trunk];
+  const slots: string[][] = [['squat', 'lunge'], ['hinge'], push, ['pull']];
+  if (minutes >= 35) slots.push(trunk);
+  if (minutes >= 45) slots.push(minutes % 2 === 0 ? ['core'] : ['carry']);
+  if (minutes >= 55) slots.push(['shoulder', 'core']);
   const chosen: Exercise[] = [];
   slots.forEach((patterns, i) => {
     const ex = pick(d, p, st, date, [patterns[0]], readiness, seed + i, used)
@@ -107,7 +127,7 @@ function fullBody(d: Data, p: Profile, st: AppState, date: string, minutes: numb
     }
   }
   matchWarmup(d, draft);
-  pairTail(draft);
+  shapeParts(draft);
   const fitted = ensureWarmup(d, p, fitSession(draft, minutes));
   fitted.dayName = 'Full body';
   fitted.blockName = 'Full body';
@@ -130,7 +150,7 @@ export function buildPreset(d: Data, p: Profile, st: AppState, o: { id: PresetId
   const readiness = o.readiness ?? 'normal';
   const base = o.seed ?? 1;
   const made = settleSession(seed => {
-    const n = base + seed;
+    const n = base * 10 + seed;
     return preset.id === 'conditioning'
       ? conditioning(d, p, st, o.date, o.minutes, readiness, n)
       : fullBody(d, p, st, o.date, o.minutes, readiness, n);

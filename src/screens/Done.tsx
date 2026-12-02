@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { useApp } from '../ctx';
 import { DATA, adapt, elapsedSeconds, metconScore, type LogEntry, type Rating } from '../engine';
 import { IconBack, Mark } from '../icons';
-import { fmtElapsed, hms, kcalFor, loggedReps, resultsFrom, tally, workLine, xpFor } from '../plan';
+import { fmtElapsed, friendlyDate, hms, kcalFor, loggedReps, resultsFrom, tally, xpFor } from '../plan';
 import { applyOverallEffort, countsAsTraining } from '../track';
 import { newId, today as todayDate } from '../today';
 
 export function Save() {
-  const { today, setToday, profile, state, setState, go, clock, toast } = useApp();
+  const { today, setToday, profile, state, setState, go, clock } = useApp();
   const [name, setName] = useState(today?.session.dayName ?? 'Workout');
   const [mins, setMins] = useState(() => {
     if (!today?.startedAt) return Math.max(1, today?.minutes ?? 1);
@@ -48,7 +48,6 @@ export function Save() {
     setState({ ...adapted, workouts, log: [...adapted.log, entry] });
     setToday(null);
     clock.clear();
-    toast({ text: 'Workout saved' });
     go({ name: 'summary', id });
   }
 
@@ -112,27 +111,41 @@ export function Summary() {
     }
   }
 
+  const loggedRows = (entry.session?.items ?? []).map(i => {
+    const res = entry.results?.find(r => r.exerciseId === i.exerciseId);
+    const reps = loggedReps(res?.repsDone);
+    if (!reps) return null;
+    const same = reps.every(n => n === reps[0]);
+    const line = i.load?.weight && same
+      ? (reps.length > 1 ? `${reps.length} × ${reps[0]} × ${i.load.weight} ${profile.units}` : `${reps[0]} × ${i.load.weight} ${profile.units}`)
+      : reps.join('-');
+    return { id: i.exerciseId, name: i.name, line };
+  }).filter((row): row is { id: string; name: string; line: string } => !!row);
+  const highlight = entry.finisherScore && entry.finisherScore !== 'Unfinished'
+    ? entry.finisherScore
+    : loggedRows[0] ? `${loggedRows[0].name} · ${loggedRows[0].line}` : fmtElapsed(seconds);
   return (
     <div>
       <div className="top"><Mark /><div><div className="small muted">{profile.name || 'Ballast'}</div><h1 style={{ fontSize: 28 }}>{title}</h1></div></div>
-      <div className="muted kbd" data-testid="summary-time">{fmtElapsed(seconds)}</div>
-      <div className="grid4" style={{ marginTop: 12 }}>
-        <div className="ringcell"><b>{volume.toLocaleString('en-US')}</b><span>Volume {profile.units}</span></div>
-        <div className="ringcell"><b>{kcal}</b><span>kcal</span></div>
-        <div className="ringcell"><b>{entry.kind === 'offplan' || (entry.seconds != null && entry.seconds < 60) ? fmtElapsed(entry.seconds ?? 0) : sets}</b><span>{entry.kind === 'offplan' || (entry.seconds != null && entry.seconds < 60) ? 'Time' : 'Sets'}</span></div>
-        <div className="ringcell"><b>{xp}</b><span>XP</span></div>
+      <div className="card summarycard">
+        <div className="small muted">{friendlyDate(entry.date)}</div>
+        <p className="highlight">{highlight}</p>
+        <div className="muted kbd" data-testid="summary-time">{fmtElapsed(seconds)}</div>
+        <div className="stats" style={{ marginTop: 12 }}>
+          {volume > 0 && <div className="stat"><span>Volume</span><b>{volume.toLocaleString('en-US')} {profile.units}</b></div>}
+          {kcal > 0 && <div className="stat"><span>Energy</span><b>{kcal} kcal</b></div>}
+          <div className="stat"><span>{entry.kind === 'offplan' || (entry.seconds != null && entry.seconds < 60) ? 'Time' : 'Sets'}</span><b>{entry.kind === 'offplan' || (entry.seconds != null && entry.seconds < 60) ? fmtElapsed(entry.seconds ?? 0) : sets}</b></div>
+          {xp > 0 && <div className="stat"><span>XP</span><b>{xp}</b></div>}
+        </div>
       </div>
       {entry.distanceM ? <p className="meta">{(entry.distanceM / (profile.units === 'kg' ? 1000 : 1609.344)).toFixed(2)} {profile.units === 'kg' ? 'km' : 'mi'}{entry.offplan?.ruck ? ` · ruck ${entry.offplan.ruck} ${profile.units}` : ''}</p> : null}
       {entry.photo && <img className="shot" alt="" src={entry.photo} />}
       <label className="chip" style={{ display: 'inline-block', marginTop: 8 }}>Add photo<input hidden type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) addPhoto(f); }} /></label>
-      <div className="h3">Exercises</div>
-      {(entry.session?.items ?? []).map(i => {
-        const res = entry.results?.find(r => r.exerciseId === i.exerciseId);
-        const reps = loggedReps(res?.repsDone);
-        if (!reps) return null;
-        return <div key={i.exerciseId} className="between" style={{ padding: '8px 0', borderTop: '1px solid #222' }}><b>{i.name}</b><span className="muted">{workLine(i, reps, profile.units)}</span></div>;
-      })}
-      {entry.finisherScore && <p className="note">Score {entry.finisherScore}</p>}
+      {loggedRows.length > 0 && <div className="h3">Exercises</div>}
+      {loggedRows.map(row => (
+        <div key={row.id} className="between" style={{ padding: '8px 0', borderTop: '1px solid #222' }}><b className="ename">{row.name}</b><span className="muted">{row.line}</span></div>
+      ))}
+      {entry.finisherScore && entry.finisherScore !== highlight && <p className="note">Score {entry.finisherScore}</p>}
       {entry.note && <p className="note" data-testid="summary-notes">{entry.note}</p>}
       <div className="dock">
         <button className="ghost" onClick={() => go({ name: 'share', id: entry.id })}>Share</button>

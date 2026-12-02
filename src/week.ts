@@ -94,10 +94,13 @@ export function buildWeek(d: Data, p: Profile, state: AppState, anyDate: string)
   const deload = scheduledDeload(p.experience, Math.max(1, Math.floor(daysBetween(p.startDate, start) / 7) + 1));
   const minutes = deload ? Math.max(20, Math.round(baseMinutes * 0.7)) : baseMinutes;
   const prog = getProgram(d, p);
-  const kinds = (prog.splits?.[String(train.length)] ?? templateKinds(goalOf(p), train.length)).slice(0, train.length);
-  let cond = kinds.filter(k => k === 'C' || k === 'I' || k === 'H').length;
-  const cap = hardCap(p.experience, train.length);
-  for (let i = kinds.length - 1; i >= 0 && cond > cap; i--) if (kinds[i] === 'H' || kinds[i] === 'I' || kinds[i] === 'C') { kinds[i] = 'E'; cond--; }
+  const explicit = prog.splits?.[String(train.length)];
+  const kinds = (explicit ?? templateKinds(goalOf(p), train.length)).slice(0, train.length);
+  if (!explicit) {
+    let cond = kinds.filter(k => k === 'C' || k === 'I' || k === 'H').length;
+    const cap = hardCap(p.experience, train.length);
+    for (let i = kinds.length - 1; i >= 0 && cond > cap; i--) if (kinds[i] === 'H' || kinds[i] === 'I' || kinds[i] === 'C') { kinds[i] = 'E'; cond--; }
+  }
   const byDay = new Map(train.map((weekday, i) => [weekday, kinds[i] ?? 'S']));
   let cursor = state;
   const days: WeekDayPlan[] = [];
@@ -253,27 +256,34 @@ export function regenerateDay(week: WeekPlan, d: Data, p: Profile, state: AppSta
       const current = day.session;
       if (day.date !== date || day.rest || done.has(day.date) || !current?.items.length) return day;
       const before = exerciseKey(current);
-      for (let n = 1; n <= 6; n++) {
+      const beforeProblems = coachProblems(current).length;
+      let fallback: Session | undefined;
+      for (let n = 1; n <= 16; n++) {
         const roll = rng(hashSeed(`refresh|${date}|${nonce}|${n}`));
         let session = structuredClone(current);
         const used = new Set(session.items.map(i => i.exerciseId));
-        for (const it of [...session.items]) {
+        const items = [...session.items];
+        const start = n % Math.max(1, items.length);
+        for (let k = 0; k < items.length; k++) {
+          const it = items[(start + k) % items.length];
           const pat = exById(d, it.exerciseId)?.pattern;
           if (!pat) continue;
-          const pool = d.exercises.filter(e => e.pattern === pat && !used.has(e.id) && isEligible(e, p, state, date, current.readiness, []));
+          const pool = d.exercises.filter(e => e.pattern === pat && e.id !== it.exerciseId && !used.has(e.id) && isEligible(e, p, state, date, current.readiness, []));
           if (!pool.length) continue;
           const pick = pool[Math.floor(roll() * pool.length)];
           used.delete(it.exerciseId);
           used.add(pick.id);
           session = replaceExercise(session, it.exerciseId, pick);
+          if (n > 8) break;
         }
         if (exerciseKey(session) === before) continue;
-        if (coachProblems(session).length) continue;
         const trial = week.days.map((x, k) => k === index ? { ...x, session } : x);
         if (legWarning(trial)) continue;
+        if (!fallback) fallback = session;
+        if (coachProblems(session).length > beforeProblems) continue;
         return { ...day, session };
       }
-      return day;
+      return fallback ? { ...day, session: fallback } : day;
     }),
   };
 }

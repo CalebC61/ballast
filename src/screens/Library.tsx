@@ -1,14 +1,17 @@
 import { useMemo, useState } from 'react';
 import { useApp } from '../ctx';
 import { DATA, exById } from '../engine';
-import { Glyph, IconBack, IconHeart, IconSearch } from '../icons';
+import { IconBack, IconHeart, IconSearch } from '../icons';
 import { historyFor, sessionFromPicks } from '../plan';
+import { ExerciseLine, MoveThumb } from '../move';
 import { DemoThumbs } from '../demo';
+import { ProgramCards } from './Profile';
+import { regenerateRemaining } from '../week';
 import { blankToday, today as todayDate } from '../today';
 import { Sheet } from '../ui';
 
 export function Library() {
-  const { profile, setProfile, state, setToday, go, route } = useApp();
+  const { profile, setProfile, state, setToday, week, setWeek, go, route, toast } = useApp();
   const [tab, setTab] = useState<'exercises' | 'programs' | 'workouts'>('exercises');
   const [q, setQ] = useState('');
   const query = q.trim().toLowerCase();
@@ -39,13 +42,12 @@ export function Library() {
           {exercises.length > 40 && <p className="small muted">Keep typing to narrow the list.</p>}
         </>
       )}
-      {tab === 'programs' && DATA.programs.filter(p => !query || p.name.toLowerCase().includes(query)).map(p => (
-        <button key={p.id} className="card" style={{ width: '100%', textAlign: 'left', border: 0, color: 'inherit' }} onClick={() => { setProfile(pr => ({ ...pr, programId: p.id })); }}>
-          <div className="between"><b>{p.name}</b>{profile.programId === p.id && <span className="pill">Active</span>}</div>
-          <div className="small muted">{p.weeks} weeks · {p.daysPerWeek} days · {p.blocks.map(b => b.name).join(' · ')}</div>
-          <div className="note" style={{ marginTop: 6 }}>{p.dayTemplates.map(d => d.name).join(', ')}</div>
-        </button>
-      ))}
+      {tab === 'programs' && <ProgramCards onUse={patch => {
+        const next = { ...profile, ...patch };
+        setProfile(next);
+        if (week) setWeek(regenerateRemaining(week, DATA, next, state, todayDate()));
+        toast({ text: 'Your plan was updated' });
+      }} />}
       {tab === 'workouts' && (
         <>
           {(state.workouts ?? []).filter(w => !query || w.name.toLowerCase().includes(query)).map(w => (
@@ -60,7 +62,6 @@ export function Library() {
           {(state.workouts ?? []).length === 0 && <div className="empty">Save a workout as a favourite, or build one from scratch.</div>}
         </>
       )}
-      <button className="fab" aria-label="New workout" onClick={() => go({ name: 'library', sheet: true })}>+</button>
       {route.name === 'library' && route.sheet && (
         <Sheet title="New" onClose={() => go({ name: 'library' })}>
           <button className="item" onClick={() => go({ name: 'manual' })}><b>Workout</b><span className="small muted">Pick moves and save them</span></button>
@@ -77,12 +78,7 @@ function ExRow({ id, onOpen, badge }: { id: string; onOpen: () => void; badge?: 
   const last = historyFor(state, id)[0];
   return (
     <div className="librow">
-      <button className="item" onClick={onOpen}>
-        <Glyph exerciseId={id} pattern={e.pattern} size={44} />
-        <div className="mid"><b>{e.name}</b><div className="small muted">{e.pattern}{badge ? ` · ${badge}` : ''}</div></div>
-        {last?.weight ? <span className="score">{last.weight} {profile.units}</span> : <span className="muted">L{e.level}</span>}
-      </button>
-      <DemoThumbs exercise={e} />
+      <ExerciseLine exerciseId={id} name={e.name} pattern={e.pattern} detail={`${e.pattern}${badge ? ` · ${badge}` : ''}${last?.weight ? ` · ${last.weight} ${profile.units}` : ''}`} onOpen={onOpen} />
     </div>
   );
 }
@@ -102,6 +98,9 @@ export function ExerciseDetail() {
         <h1 style={{ fontSize: 22 }}>{e.name}</h1>
         <span className="grow" />
         <button className="iconbtn" aria-label="Favorite" onClick={() => setProfile(p => ({ ...p, favorites: fav ? (p.favorites ?? []).filter(x => x !== e.id) : [...(p.favorites ?? []), e.id] }))}><IconHeart on={fav} /></button>
+      </div>
+      <div className="detailhero compact">
+        <MoveThumb exerciseId={e.id} name={e.name} pattern={e.pattern} size={72} />
       </div>
       <DemoThumbs exercise={e} />
       <div className="pills">

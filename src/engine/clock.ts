@@ -34,6 +34,7 @@ export function metconScore(c: ClockCfg, elapsed: number, rounds: number, extra 
     const w = c.window ?? 60;
     const n = Math.max(1, Math.round((c.minutes * 60) / w));
     const done = Math.min(n, Math.floor(t / w));
+    if (t + 0.05 < n * w) return done > 0 ? `${done}/${n} · unfinished` : 'Unfinished';
     const missed = n - done;
     return missed > 0 ? `${done}/${n} · ${missed} missed` : `${done}/${n}`;
   }

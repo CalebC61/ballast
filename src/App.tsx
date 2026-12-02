@@ -42,6 +42,9 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
   useEffect(() => {
+    document.querySelector('.pad')?.scrollTo(0, 0);
+  }, [route]);
+  useEffect(() => {
     if (!toast) return;
     const id = setTimeout(() => setToast(null), 3400);
     return () => clearTimeout(id);
@@ -98,10 +101,11 @@ export default function App() {
   if (!profile) return <Onboarding onSave={setProfile} />;
 
   const showNav = route.name === 'train' || route.name === 'progress' || route.name === 'feed' || route.name === 'library' || (route.name === 'profile' && !route.section);
+  const docked = route.name === 'overview' || route.name === 'active' || route.name === 'logging' || route.name === 'cardio' || route.name === 'summary';
 
   return (
     <AppProvider value={{ profile, setProfile: setKnownProfile, state, setState, today, setToday, run, setRun, week, setWeek, route, go, back, clock, toast: t => setToast(t) }}>
-      <div className={`app ${showNav ? 'has-nav' : 'has-dock'}`}>
+      <div className={`app ${showNav ? 'has-nav' : docked ? 'has-dock' : ''}`}>
         <GpsTracker />
         <div className="pad">
           <RunBanner />
@@ -213,7 +217,7 @@ function RunBanner() {
   const now = useNow(!!run && !run.pauseAt);
   const strength = !!today?.startedAt;
   if (!run && !strength) return null;
-  if (route.name === 'cardio' || route.name === 'active' || route.name === 'logging' || route.name === 'overview') return null;
+  if (route.name === 'cardio' || route.name === 'active' || route.name === 'logging' || route.name === 'overview' || route.name === 'save' || route.name === 'summary' || route.name === 'share') return null;
   const label = run ? (run.kind === 'hiit' ? 'Intervals' : run.kind[0].toUpperCase() + run.kind.slice(1)) : 'Workout';
   return (
     <div className="runban">
