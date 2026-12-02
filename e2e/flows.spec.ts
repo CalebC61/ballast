@@ -515,6 +515,16 @@ test('docks stay at the bottom and sheets open in view', async ({ page }) => {
   await inView(page.getByTestId('sheet'), false);
 });
 
+test('the add sheet uses one icon family', async ({ page }) => {
+  await page.getByTestId('fab-add').click();
+  const sheet = page.getByTestId('sheet');
+  await expect(sheet).toBeVisible();
+  await expect(sheet).not.toContainText('✦');
+  await expect(sheet).not.toContainText('⏱');
+  await expect(sheet).not.toContainText('▣');
+  await expect(sheet.locator('.opticon svg')).toHaveCount(6);
+});
+
 test('a short interval can be resumed instead of discarded', async ({ page }) => {
   await page.getByTestId('fab-add').click();
   await page.getByRole('button', { name: /Intervals/ }).click();

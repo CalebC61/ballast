@@ -203,6 +203,11 @@ export function doseParts(ex: { sets: number; reps: number[]; dose: string; amou
 }
 
 /** Set chips that start a rest belong on straight sets and supersets only. */
+/** A timed finisher opens on its ready screen. Strength-to-strength still rests. */
+export function beforeFinisher(metcon: boolean): 'ready' | 'rest' {
+  return metcon ? 'ready' : 'rest';
+}
+
 export function showsSetChips(block: { kind: string; formatId: string }) {
   return block.kind === 'main' && (block.formatId === 'strength' || block.formatId === 'superset');
 }

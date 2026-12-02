@@ -68,7 +68,7 @@ describe('session resume', () => {
 
   it('comes back to the same exercise, the next set, and the rest still left', () => {
     const restored = migrateToday(JSON.parse(JSON.stringify(live)))!;
-    expect(resumeLive(restored, now)).toEqual({ openKey: 'main1:0', setIndex: 1, restRemainingSec: 42, place: 'logging' });
+    expect(resumeLive(restored, now)).toEqual({ openKey: 'main1:0', setIndex: 1, restRemainingSec: 42, place: 'logging', partIndex: 0 });
   });
   it('drops a rest that finished while the phone was locked', () => {
     const restored = migrateToday({ ...live, restUntil: now - 1000 })!;

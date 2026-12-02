@@ -8,8 +8,11 @@ function onAndroid() {
 }
 
 /** The first clip for a move, when the library has one. */
+const NO_STILL = new Set(['sandbag_box_squat', 'upright_row', 'shoulder_squat']);
+
 export function moveClip(exerciseId?: string) {
-  const lib = exerciseId ? exById(DATA, exerciseId) : undefined;
+  if (!exerciseId || NO_STILL.has(exerciseId)) return undefined;
+  const lib = exById(DATA, exerciseId);
   if (!lib) return undefined;
   return demoClips(lib)[0];
 }

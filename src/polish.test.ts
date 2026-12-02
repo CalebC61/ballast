@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DATA, adapt, buildSession, weeklyAdjust, type AppState, type Profile } from './engine';
-import { clampSessionDate, doseLine, setExerciseWeight, warmLoad, xpFor } from './plan';
+import { DATA, adapt, buildSession, exById, weeklyAdjust, type AppState, type Profile } from './engine';
+import { moveClip } from './move';
+import { beforeFinisher, clampSessionDate, doseLine, setExerciseWeight, warmLoad, xpFor } from './plan';
 import { buildPreset } from './presets';
+import { resumeLive } from './resume';
+import { spreadTheseDays } from './settings';
 import { loggedDates, planningState } from './week';
+import type { Today } from './today';
 
 const state = (): AppState => ({ patterns: {}, paused: {}, weekSetAdj: 0, log: [] });
 
@@ -92,5 +96,48 @@ describe('polish', () => {
       log: [{ id: '1', date: '2026-11-03', kind: 'session', results: [{ exerciseId: 'x', ladder: 'x', repsDone: [8], rating: 'hard' }] }],
     };
     expect(planningState(DATA, profile(), st, '2026-11-10').weekSetAdj).toBe(-1);
+  });
+
+  it('a hinge day finisher does not include a squat', () => {
+    const session = buildSession(DATA, profile(), state(), { date: '2026-10-06', readiness: 'normal', minutes: 50, kind: 'full' });
+    const fin = session.blocks.find(b => b.kind === 'finisher');
+    expect(fin, session.dayName).toBeTruthy();
+    const pats = fin!.exercises.map(ex => exById(DATA, ex.exerciseId)?.pattern);
+    expect(pats, fin!.exercises.map(e => e.name).join(', ')).not.toContain('squat');
+  });
+
+  it('box squat, upright row, and shoulder squat do not use a title-card still', () => {
+    for (const id of ['sandbag_box_squat', 'upright_row', 'shoulder_squat']) {
+      const clip = moveClip(id);
+      expect(clip?.title ?? '', id).not.toMatch(/greatest|what happened|for a year|shoulder exercises|how to perform/i);
+    }
+  });
+
+  it('reload keeps the open exercise, the next set, and the rest', () => {
+    const session = buildSession(DATA, profile(), state(), { date: '2026-10-06', readiness: 'normal', minutes: 45 });
+    const main = session.blocks.find(b => b.kind === 'main' && b.exercises[0]?.sets > 1)!;
+    const today = {
+      session, plan: session, results: {}, extraExclude: [], readiness: 'normal' as const, minutes: 45,
+      startedAt: 1_000, place: 'logging' as const, partAt: 0,
+      openKey: `${main.id}:0`,
+      marks: { [`${main.id}:0:0`]: { reps: 8, weight: 60, logged: true } },
+      restUntil: 20_000,
+    } satisfies Partial<Today>;
+    const live = resumeLive(today as Today, 10_000);
+    expect(live.place).toBe('logging');
+    expect(live.openKey).toBe(`${main.id}:0`);
+    expect(live.setIndex).toBe(1);
+    expect(live.restRemainingSec).toBeGreaterThan(0);
+    expect(live.partIndex).toBeGreaterThan(0);
+  });
+
+  it('a timed finisher is not preceded by a rest', () => {
+    expect(beforeFinisher(true)).toBe('ready');
+    expect(beforeFinisher(false)).toBe('rest');
+  });
+
+  it('spreading days keeps the same count', () => {
+    expect(spreadTheseDays(3)).toMatchObject({ daysPerWeek: 3, label: 'Spread these 3 days' });
+    expect(spreadTheseDays(3).trainingDays).toHaveLength(3);
   });
 });

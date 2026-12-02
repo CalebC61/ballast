@@ -20,6 +20,12 @@ export interface TrainingSettings {
   restAccessory: number;
 }
 
+/** Spread the days they already chose. The count stays the same. */
+export function spreadTheseDays(count: number) {
+  const n = Math.min(6, Math.max(2, Math.round(count) || 2));
+  return { daysPerWeek: n, trainingDays: defaultTrainingDays(n), label: `Spread these ${n} days` };
+}
+
 export function defaultTrainingDays(n: number): number[] {
   const map: Record<number, number[]> = { 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 3, 4], 6: [0, 1, 2, 3, 4, 5], 7: [0, 1, 2, 3, 4, 5, 6] };
   return map[Math.min(7, Math.max(2, n))] ?? [0, 2, 4];

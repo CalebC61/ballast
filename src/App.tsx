@@ -59,10 +59,9 @@ export default function App() {
     if (resumed.current) return;
     resumed.current = true;
     if (!today?.startedAt) return;
-    const h = location.hash.replace(/^#\/?/, '');
-    if (h && h !== 'train') return;
-    const place = resumeLive(today, Date.now()).place;
-    location.hash = toHash(place === 'logging' ? { name: 'logging' } : place === 'overview' ? { name: 'overview' } : { name: 'active' });
+    const live = resumeLive(today, Date.now());
+    setToday(t => t ? { ...t, partAt: live.partIndex, openKey: live.openKey, place: live.place } : t);
+    location.hash = toHash(live.place === 'logging' ? { name: 'logging' } : live.place === 'overview' ? { name: 'overview' } : { name: 'active' });
   }, [today]);
   useEffect(() => {
     if (!profile) return;

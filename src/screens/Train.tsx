@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from '../ctx';
 import { DATA, buildSession, exById, weekStart } from '../engine';
-import { IconDots, IconProfile, IconShare, Mark } from '../icons';
+import { IconDots, IconGenerate, IconPlus, IconProfile, IconRuck, IconRun, IconShare, IconTimer, Mark } from '../icons';
 import { countWork, loggedBlurb, muscleLine, readinessScore } from '../plan';
 import { MoveThumb, moveClip } from '../move';
 import { thumbUrl } from '../demo';
@@ -328,33 +328,33 @@ export function Train() {
           {!genOpen ? (
             <>
               <button className="opt" onClick={() => setGenOpen(true)}>
-                <span className="opticon" aria-hidden>✦</span>
+                <span className="opticon" aria-hidden><IconGenerate /></span>
                 <span className="mid"><b>Generate</b><span className="small muted">A session from your program and how you feel.</span></span>
                 <span aria-hidden>›</span>
               </button>
               <button className="opt" onClick={() => openCardio('run')}>
-                <span className="opticon" aria-hidden>→</span>
+                <span className="opticon" aria-hidden><IconRun /></span>
                 <span className="mid"><b>Run</b><span className="small muted">An easy or steady run on its own.</span></span>
                 <span aria-hidden>›</span>
               </button>
               <button className="opt" onClick={() => openCardio('ruck')}>
-                <span className="opticon" aria-hidden>▣</span>
+                <span className="opticon" aria-hidden><IconRuck /></span>
                 <span className="mid"><b>Ruck</b><span className="small muted">Walk under a pack.</span></span>
                 <span aria-hidden>›</span>
               </button>
               <button className="opt" data-testid="add-intervals" onClick={() => openCardio('hiit')}>
-                <span className="opticon" aria-hidden>⏱</span>
+                <span className="opticon" aria-hidden><IconTimer /></span>
                 <span className="mid"><b>Intervals</b><span className="small muted">EMOM, 30/30, or Tabata.</span></span>
                 <span aria-hidden>›</span>
               </button>
               <button className="opt" onClick={() => go({ name: 'manual', forDate: day?.date })}>
-                <span className="opticon" aria-hidden>+</span>
+                <span className="opticon" aria-hidden><IconPlus /></span>
                 <span className="mid"><b>Build</b><span className="small muted">Pick the muscles and the moves yourself.</span></span>
                 <span aria-hidden>›</span>
               </button>
               {day && !day.rest && !doneSet.has(day.date) && (
                 <button className="opt" onClick={() => { different(day); go({ name: 'train' }); }}>
-                  <span className="opticon" aria-hidden>↻</span>
+                  <span className="opticon" aria-hidden><IconGenerate /></span>
                   <span className="mid"><b>Something different</b><span className="small muted">Keep the day, change the format.</span></span>
                   <span aria-hidden>›</span>
                 </button>

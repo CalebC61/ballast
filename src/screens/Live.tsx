@@ -5,7 +5,7 @@ import { Linked } from '../Linked';
 import { DATA, addDays, elapsedSeconds, exById, fmtClock, fmtDown, metconScore, type BlockExercise, type WorkoutBlock } from '../engine';
 import { IconBack, IconCheck, IconHeart } from '../icons';
 import {
-  defaultMark, doseLine, findEx, firstWorkKey, friendlyDate, historyFor, kcalFor, loadChoices, nextAfterLog, prescribe, recommendations, removeAt, removeSetAt, replaceAt, sessionParts, setBlockRest, setExerciseLoad, setExerciseWeight, setKey, setSetReps, setSets, showsSetChips, tally, warmLoad, weekday,
+  beforeFinisher, defaultMark, doseLine, findEx, firstWorkKey, friendlyDate, historyFor, kcalFor, loadChoices, nextAfterLog, prescribe, recommendations, removeAt, removeSetAt, replaceAt, sessionParts, setBlockRest, setExerciseLoad, setExerciseWeight, setKey, setSetReps, setSets, showsSetChips, tally, warmLoad, weekday,
   type SetMark,
 } from '../plan';
 import { swipeCommit } from '../touch';
@@ -14,6 +14,7 @@ import { ExerciseLine, MoveThumb, moveClip } from '../move';
 import { today as todayDate, type Today } from '../today';
 import { useNow } from '../useNow';
 import { Sheet } from '../ui';
+import { resumeLive } from '../resume';
 import { Discard } from './Discard';
 
 function handoff(t: Today, blockId: string): Today {
@@ -27,8 +28,12 @@ function handoff(t: Today, blockId: string): Today {
     return Array.from({ length: ex.sets }, (_, i) => readMark(t, ex, block.id, ei, i).logged).every(Boolean);
   }));
   if (!done) return t;
+  if (beforeFinisher(next.metcon) === 'ready') {
+    const first = next.blocks[0]?.block;
+    return { ...t, restHandoff: false, restUntil: undefined, restFor: undefined, holdClock: true, partAt: at + 1, openKey: first ? `${first.id}:0` : t.openKey };
+  }
   const rest = part.blocks.map(b => b.block.restSec).find(n => n != null) ?? 90;
-  return { ...t, restHandoff: true, restFor: next.title, restUntil: Date.now() + rest * 1000 };
+  return { ...t, restHandoff: true, restFor: next.title, restUntil: Date.now() + rest * 1000, partAt: at + 1, holdClock: false };
 }
 
 function readMark(t: Today, ex: BlockExercise, blockId: string, ei: number, i: number): SetMark {
@@ -45,7 +50,7 @@ export function Active() {
   const now = useNow(!!today?.startedAt);
   const session = today?.session;
   const parts = session ? sessionParts(session).filter(p => p.kind !== 'cooldown') : [];
-  const [pi, setPi] = useState(() => Math.max(0, today?.partAt ?? 0));
+  const [pi, setPi] = useState(() => today ? resumeLive(today, Date.now()).partIndex : 0);
   function goPart(n: number) {
     const next = Math.max(0, Math.min(Math.max(0, parts.length - 1), n));
     setPi(next);
@@ -55,7 +60,7 @@ export function Active() {
   const upcoming = parts[pi + 1];
   const startedTimer = useRef('');
   useEffect(() => {
-    if (!current?.metcon || today?.sessionPauseAt) return;
+    if (!current?.metcon || today?.sessionPauseAt || today?.holdClock) return;
     if (today?.restUntil && today.restUntil > Date.now()) return;
     const planned = current.blocks[0]?.block.clock;
     if (clock.startAt && clock.label === current.title && clock.cfg?.mode === planned?.mode) return;
@@ -72,13 +77,18 @@ export function Active() {
     if (!today || !current || current.kind === 'warmup' || !upcoming) return;
     if (today.restUntil && today.restUntil > Date.now()) return;
     if (current.metcon) {
-      if (clock.view?.done && clock.label === current.title) goPart(Math.min(parts.length - 1, pi + 1));
+      if (!today.holdClock && clock.view?.done && clock.label === current.title) goPart(Math.min(parts.length - 1, pi + 1));
       return;
     }
     const finished = current.blocks.every(({ block }) => block.exercises.every((ex, ei) => {
       if (!showsSetChips(block)) return true;
       return Array.from({ length: ex.sets }, (_, i) => readMark(today, ex, block.id, ei, i).logged).every(Boolean);
     }));
+    if (finished && upcoming.metcon) {
+      setToday(t => t ? { ...t, holdClock: true, partAt: pi + 1, restUntil: undefined, restHandoff: false, restFor: undefined } : t);
+      goPart(pi + 1);
+      return;
+    }
     if (finished) goPart(Math.min(parts.length - 1, pi + 1));
   }, [today, current, upcoming, clock.view?.done, clock.label, parts.length]);
   if (!session || !today) return <div className="empty">Nothing is running. <button className="linkish" onClick={() => go({ name: 'train' })}>Train</button></div>;
@@ -159,6 +169,7 @@ export function Active() {
             <p className="partline" data-testid="part-instruction">{partLine(current.instruction, current.hint)}</p>
             {resting && today.restHandoff && upcoming && <p className="small muted" data-testid="up-next">Up next: {upcoming.title}</p>}
             {current.kind === 'warmup' && upcoming && <button className="chip" data-testid="start-part" onClick={() => goPart(pi + 1)}>Start {upcoming.title}</button>}
+            {current?.metcon && today.holdClock && <button className="primary" data-testid="start-finisher" onClick={() => setToday(t => t ? { ...t, holdClock: false } : t)}>Start</button>}
           </div>
         )}
         {current?.blocks.map(({ block, bi }) => {
@@ -311,19 +322,21 @@ export function Logging() {
       return Array.from({ length: ex2.sets }, (_, i) => (marksNext[setKey(b.id, e2, i)] ?? readMark(today, ex2, b.id, e2, i)).logged).every(Boolean);
     }));
     const nextPart = partsNow[at + 1];
-    const startRest = !warm && step.rest;
-    const handoff = done && !!nextPart;
+    const toFinisher = done && !!nextPart?.metcon;
+    const handoffRest = done && !!nextPart && !nextPart.metcon;
+    const startRest = !warm && step.rest && !toFinisher;
     setToday(t => t ? {
       ...t,
       startedAt: t.startedAt ?? Date.now(),
       marks: marksNext,
-      openKey: handoff ? t.openKey : `${block.id}:${step.nextEi}`,
-      partAt: t.partAt,
-      restUntil: startRest ? Date.now() + rest * 1000 : undefined,
-      restFor: handoff ? nextPart.title : startRest ? ex.name : undefined,
-      restHandoff: handoff,
+      openKey: toFinisher ? `${nextPart.blocks[0].block.id}:0` : handoffRest ? t.openKey : `${block.id}:${step.nextEi}`,
+      partAt: toFinisher || handoffRest ? at + 1 : t.partAt,
+      restUntil: toFinisher ? undefined : startRest ? Date.now() + rest * 1000 : undefined,
+      restFor: toFinisher ? undefined : handoffRest ? nextPart.title : startRest ? ex.name : undefined,
+      restHandoff: handoffRest,
+      holdClock: toFinisher ? true : false,
     } : t);
-    if (handoff) go({ name: 'active' });
+    if (toFinisher || handoffRest) go({ name: 'active' });
   }
   function logNext() {
     if (nextIdx < 0) { back(); return; }

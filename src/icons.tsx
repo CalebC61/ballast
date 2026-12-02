@@ -28,6 +28,10 @@ export const IconProfile = () => <Ico d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zM5 2
 export const IconGear = () => <Ico d="M12 15.5a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 12 15.5zM12 3.5v2M12 18.5v2M4.8 6.2l1.5 1.5M17.7 16.3l1.5 1.5M3.5 12h2M18.5 12h2M4.8 17.8l1.5-1.5M17.7 7.7l1.5-1.5" />;
 export const IconBack = () => <Ico d="M15 5 8 12l7 7" />;
 export const IconPlus = ({ size = 22 }: { size?: number }) => <Ico size={size} d="M12 5v14M5 12h14" />;
+export const IconGenerate = () => <Ico d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18" />;
+export const IconRun = () => <Ico d="M14 5a2 2 0 1 0-2-2M4 20l4-5 2 2 5-7 4 3" />;
+export const IconRuck = () => <Ico d="M8 7h8v12H8zM9 7V5h6v2M10 11h4M10 15h4" />;
+export const IconTimer = () => <Ico d="M12 8v5l3 2M12 21a8 8 0 1 0-8-8M12 3v2" />;
 export const IconDots = () => (
   <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden>
     <circle cx="6" cy="12" r="1.7" fill="currentColor" />

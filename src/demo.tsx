@@ -5,11 +5,20 @@ export interface DemoClip { id: string; title: string; url: string }
 
 const CLIPS = demos as Record<string, DemoClip[]>;
 
+const TITLE_CARD = /greatest|what happened|for a year|how to perform|shoulder exercises|you won.t|workout routine|exercises ever/i;
+
+/** A produced title card, or a squat still on a move that is not a squat. */
+export function clipFits(pattern: string | undefined, title: string) {
+  if (TITLE_CARD.test(title)) return false;
+  if (pattern && pattern !== 'squat' && pattern !== 'lunge' && /squat/i.test(title)) return false;
+  return true;
+}
+
 /** The same lookup the Library uses when a move is searched. */
-export function demoClips(ex: { id?: string; name: string; videoUrl?: string }): DemoClip[] {
+export function demoClips(ex: { id?: string; name: string; videoUrl?: string; pattern?: string }): DemoClip[] {
   const fromUrl = youtubeClip(ex.videoUrl, ex.name);
-  if (fromUrl) return [fromUrl];
-  return ex.id ? (CLIPS[ex.id] ?? []) : [];
+  const rows = fromUrl ? [fromUrl] : (ex.id ? (CLIPS[ex.id] ?? []) : []);
+  return rows.filter(c => clipFits(ex.pattern, c.title));
 }
 
 export function youtubeClip(url: string | undefined, title: string): DemoClip | undefined {

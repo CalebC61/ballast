@@ -39,6 +39,8 @@ export interface Today {
   partAt?: number;
   /** Rest is the bridge into the next part, not a pause between sets. */
   restHandoff?: boolean;
+  /** A timed finisher is waiting for Start. No rest is inserted in front of it. */
+  holdClock?: boolean;
   restUntil?: number;
   restFor?: string;
   notes?: Record<string, string>;

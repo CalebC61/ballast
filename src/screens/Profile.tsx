@@ -4,7 +4,7 @@ import { useApp } from '../ctx';
 import { DATA, type Bag, type LogEntry, type Profile, type Session, type SessionItem } from '../engine';
 import { IconBack, Mark } from '../icons';
 import { csvEscape, levelFromXp, totalXp, trainedDays } from '../plan';
-import { writeSettings } from '../settings';
+import { spreadTheseDays, writeSettings } from '../settings';
 import { TIMING } from '../timing';
 import { TYPE_CHOICES, defaultTrainingDays, loggedDates, preferredTypesOf, regenerateRemaining, settingsKey, trainingDaysOf } from '../week';
 import { blankProfile, download, newId, today as todayDate } from '../today';
@@ -28,7 +28,7 @@ export function Onboarding({ onSave }: { onSave: (p: Profile) => void }) {
         {[0, 1, 2].map(i => <i key={i} className={i === step ? 'on' : i < step ? 'done' : ''} />)}
       </div>
       <h1 style={{ fontSize: 34, margin: '12px 0 4px' }}>{titles[step]}</h1>
-      <p className="note">{step === 0 ? 'This stays on your phone.' : step === 1 ? 'Tap every weight you actually own.' : 'Goal, length, and the days you train.'}</p>
+      {step !== 1 && <p className="note">{step === 0 ? 'This stays on your phone.' : 'Goal, length, and the days you train.'}</p>}
       {step === 0 && (
         <>
           <div className="field">Name<input value={p.name ?? ''} placeholder="Your name" onChange={e => setP({ ...p, name: e.target.value })} /></div>
@@ -38,8 +38,8 @@ export function Onboarding({ onSave }: { onSave: (p: Profile) => void }) {
           <div className="field">Body weight ({p.units})<input inputMode="decimal" type="number" value={p.bodyweight || ''} placeholder="Body weight" onChange={e => setP({ ...p, bodyweight: +e.target.value })} /></div>
         </>
       )}
-      {step === 1 && <EquipmentFields profile={p} onChange={setP} />}
-      {step === 2 && <PlanFields p={p} set={patch => setP(writeSettings(p, patch))} advanced />}
+      {step === 1 && <EquipmentFields profile={p} onChange={setP} intro="Tap each weight you own." />}
+      {step === 2 && <PlanFields p={p} set={patch => setP(writeSettings(p, patch))} advanced hideMinutes />}
       {why && <p className="warn">{why}</p>}
       <div className="dock">
         {step > 0 && <button className="ghost" onClick={() => setStep(s => s - 1)}>Back</button>}
@@ -130,7 +130,7 @@ function WorkoutTypes({ types, set, advanced }: { types: string[]; set: (next: s
   );
 }
 
-function PlanFields({ p, set, advanced = false }: { p: Profile; set: (patch: Partial<Profile>) => void; advanced?: boolean }) {
+function PlanFields({ p, set, advanced = false, hideMinutes = false }: { p: Profile; set: (patch: Partial<Profile>) => void; advanced?: boolean; hideMinutes?: boolean }) {
   const days = trainingDaysOf(p);
   const types = preferredTypesOf(p);
   const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -141,7 +141,7 @@ function PlanFields({ p, set, advanced = false }: { p: Profile; set: (patch: Par
       </div>
       <div className="field">Workout length
         <div className="seg">{TIMING.durationOptions.map(m => <button key={m} type="button" className={p.sessionMinutes === m ? 'on' : ''} onClick={() => set({ sessionMinutes: m })}>{m} min</button>)}</div>
-        <input type="number" min={20} max={90} value={p.sessionMinutes} onChange={e => { const n = Math.min(90, Math.max(20, +e.target.value || p.sessionMinutes)); set({ sessionMinutes: n }); }} />
+        {!hideMinutes && <input aria-label="Custom minutes" type="number" min={20} max={90} value={p.sessionMinutes} onChange={e => { const n = Math.min(90, Math.max(20, +e.target.value || p.sessionMinutes)); set({ sessionMinutes: n }); }} />}
       </div>
       <div className="field">Training days
         <div className="chips">{names.map((name, i) => <button key={name} type="button" className={days.includes(i) ? 'on' : ''} onClick={() => {
@@ -149,7 +149,7 @@ function PlanFields({ p, set, advanced = false }: { p: Profile; set: (patch: Par
           if (!next.length) return;
           set({ trainingDays: next, daysPerWeek: next.length });
         }}>{name}</button>)}</div>
-        <button type="button" className="linkish" onClick={() => { const n = Math.min(6, days.length + 1); set({ daysPerWeek: n, trainingDays: defaultTrainingDays(n) }); }}>Use {Math.min(6, days.length + 1)} spread days</button>
+        <button type="button" className="linkish" onClick={() => { const next = spreadTheseDays(days.length); set({ daysPerWeek: next.daysPerWeek, trainingDays: next.trainingDays }); }}>{spreadTheseDays(days.length).label}</button>
       </div>
       <WorkoutTypes types={types} set={next => set({ preferredTypes: next })} advanced={advanced} />
     </>
@@ -254,7 +254,7 @@ function Training() {
   );
 }
 
-function EquipmentFields({ profile, onChange, onGear }: { profile: Profile; onChange: (next: Profile) => void; onGear?: () => void }) {
+function EquipmentFields({ profile, onChange, onGear, intro }: { profile: Profile; onChange: (next: Profile) => void; onGear?: () => void; intro?: string }) {
   const [bell, setBell] = useState('');
   const [dumb, setDumb] = useState('');
   const [kbBag, setKbBag] = useState('');
@@ -263,7 +263,7 @@ function EquipmentFields({ profile, onChange, onGear }: { profile: Profile; onCh
   const machines = profile.machines ?? [];
   return (
     <div data-testid="equipment">
-      <p className="note">Tap what you own. Add every weight you actually have. The plan only uses these.</p>
+      <p className="note">{intro ?? 'Tap what you own. Add every weight you actually have. The plan only uses these.'}</p>
       <button className={`card ${profile.bodyweightOnly ? 'on' : ''}`} style={{ width: '100%', textAlign: 'left', color: 'inherit' }} onClick={() => onChange({ ...profile, bodyweightOnly: !profile.bodyweightOnly })}>
         <b>Bodyweight only</b><div className="small muted">{profile.bodyweightOnly ? 'On. Loaded moves stay out.' : 'Off. Bags and bells can be programmed.'}</div>
       </button>

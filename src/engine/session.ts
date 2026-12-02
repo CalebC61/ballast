@@ -145,10 +145,10 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
   if (kind === 'wod') {
     const wodFormats = ['emom', 'amrap', 'fortime', 'tabata', ...tmpl.finisherFormats.filter(f => !['emom', 'amrap', 'fortime', 'tabata'].includes(f))].filter(f => o.minutes < 55 || f !== 'tabata');
     const chosen = o.formatId && d.formats.some(f => f.id === o.formatId) ? o.formatId : wodFormats[Math.floor(r() * wodFormats.length)];
-    finisher = buildFinisher(d, p, st, o, chosen, used, r, prog.id === 'hybrid', 4);
+    finisher = buildFinisher(d, p, st, o, chosen, used, r, prog.id === 'hybrid', 4, primaryPattern(tmpl));
     const room = Math.max(8, o.minutes - (o.minutes >= 40 ? 18 : 10));
     finisher.minutes = Math.min(metconMinutes(finisher.formatId), o.formatId ? Math.max(8, o.minutes - 8) : Math.max(8, Math.min(finisher.formatId === 'tabata' ? finisher.minutes : 20, room)));
-  } else if (o.minutes >= 40 && tmpl.slots.includes('finisher')) finisher = buildFinisher(d, p, st, o, tmpl.finisherFormats[Math.floor(r() * tmpl.finisherFormats.length)], used, r, prog.id === 'hybrid', o.minutes >= 50 ? 3 : 2);
+  } else if (o.minutes >= 40 && tmpl.slots.includes('finisher')) finisher = buildFinisher(d, p, st, o, tmpl.finisherFormats[Math.floor(r() * tmpl.finisherFormats.length)], used, r, prog.id === 'hybrid', o.minutes >= 50 ? 3 : 2, primaryPattern(tmpl));
   if (finisher && kind !== 'wod') {
     const room = moveCap(o.minutes) - items.length;
     finisher.items = finisher.items.slice(0, Math.max(0, room));
@@ -303,9 +303,14 @@ export function buildPlanned(d: Data, p: Profile, st: AppState, o: { date: strin
 /** First-time ELI ceiling from experience: beginner 0.25, intermediate 0.35, advanced 0.5 of bodyweight-equivalent. */
 export function startEliMax(p: Profile) { return [0.25, 0.35, 0.5][p.experience - 1]; }
 
-function buildFinisher(d: Data, p: Profile, st: AppState, o: BuildOpts, formatId: string, used: Set<string>, r: () => number, hybrid: boolean, count = 3): Finisher {
+function primaryPattern(tmpl: { slots: string[] }) {
+  return tmpl.slots.find(s => s.startsWith('primary:'))?.split(':')[1];
+}
+
+function buildFinisher(d: Data, p: Profile, st: AppState, o: BuildOpts, formatId: string, used: Set<string>, r: () => number, hybrid: boolean, count = 3, dayPattern?: string): Finisher {
   const fmt = d.formats.find(f => f.id === formatId)!;
-  const pool = d.exercises.filter(e => ['locomotion', 'carry', 'lunge', 'core', 'shoulder', 'complex', 'squat'].includes(e.pattern) && !used.has(e.id) && e.level <= 3 &&
+  const banned = new Set<string>(dayPattern === 'hinge' || dayPattern === 'hpress' || dayPattern === 'vpress' ? ['squat'] : []);
+  const pool = d.exercises.filter(e => ['locomotion', 'carry', 'lunge', 'core', 'shoulder', 'complex', 'squat', 'hinge', 'hpress', 'vpress'].includes(e.pattern) && !banned.has(e.pattern) && !used.has(e.id) && e.level <= 3 &&
     isEligible(e, p, st, o.date, o.readiness, o.extraExclude ?? []) &&
     !(fmt.rules.banPatterns ?? []).includes(e.pattern) && !(fmt.rules.banOverhead && e.overhead));
   const avoid = new Set([...used].map(id => exById(d, id)?.pattern).filter((p): p is string => !!p));
@@ -321,9 +326,18 @@ function buildFinisher(d: Data, p: Profile, st: AppState, o: BuildOpts, formatId
   };
   let picks: (Exercise | undefined)[];
   if (formatId === 'racesim' || (hybrid && formatId === 'ruckhybrid')) picks = [pool.find(e => e.id === 'run'), pick(e => e.id === 'walking_lunge_front_load' || e.id === 'walking_lunge_shoulder'), pick(e => e.pattern === 'carry'), pick(e => e.id === 'bag_over_burpee_shuttle' || e.id === 'sandbag_burpee_over')];
-  else picks = [pick(e => !e.ballistic && (e.pattern === 'squat' || e.pattern === 'lunge')), pick(e => e.pattern === 'carry' || e.pattern === 'locomotion'), pick(e => e.pattern === 'core'), ...(count > 3 ? [pick(e => e.pattern === 'shoulder' || e.pattern === 'complex' || e.pattern === 'lunge')] : [])];
+  else {
+    const lead = dayPattern === 'hinge'
+      ? (e: Exercise) => e.pattern === 'hinge' || e.pattern === 'carry'
+      : dayPattern === 'hpress' || dayPattern === 'vpress'
+        ? (e: Exercise) => e.pattern === 'shoulder' || e.pattern === 'hpress' || e.pattern === 'vpress' || e.pattern === 'core'
+        : dayPattern === 'lunge'
+          ? (e: Exercise) => e.pattern === 'lunge' || e.pattern === 'core'
+          : (e: Exercise) => !e.ballistic && (e.pattern === 'squat' || e.pattern === 'lunge');
+    picks = [pick(lead), pick(e => e.pattern === 'carry' || e.pattern === 'core' || e.pattern === dayPattern), pick(e => e.pattern === 'core' || e.pattern === 'carry'), ...(count > 3 ? [pick(e => e.pattern === 'shoulder' || e.pattern === 'complex' || (dayPattern !== 'hinge' && e.pattern === 'lunge'))] : [])];
+  }
   const exs = picks.filter(Boolean) as Exercise[];
-  if (fmt.rules.requireNonBallistic && !exs.some(e => !e.ballistic)) { const nb = pick(e => !e.ballistic); if (nb) exs.push(nb); }
+  if (fmt.rules.requireNonBallistic && !exs.some(e => !e.ballistic)) { const nb = pick(e => !e.ballistic && !banned.has(e.pattern)); if (nb) exs.push(nb); }
   const minutes = formatId === 'tabata' ? 4 * Math.max(1, Math.min(3, exs.length)) : formatId === 'racesim' || formatId === 'ruckhybrid' ? 20 : 12;
   const items = exs.map(e => {
     const s = e.usesBag ? snapToBag(e, startEliMax(p) * 0.8, p, d.factors) : null;
