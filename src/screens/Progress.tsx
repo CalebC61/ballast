@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useApp } from '../ctx';
 import { DATA, exById } from '../engine';
 import { BodyFig, Ring } from '../icons';
+import { LogMenu } from '../LogMenu';
 import { fmtDuration, friendlyDate, levelFromXp, loggedMoveCount, logsThisWeek, muscleZone, patternMuscles, setsByMuscle, streakWeeks, totalXp, weekDates } from '../plan';
 import { loggedDates } from '../week';
 import { Sheet } from '../ui';
@@ -64,9 +65,12 @@ export function Progress() {
           ? `${fmtDuration(l.seconds, l.offplan?.minutes)}${l.distanceM ? ` · ${(l.distanceM / (profile.units === 'kg' ? 1000 : 1609.344)).toFixed(2)} ${profile.units === 'kg' ? 'km' : 'mi'}` : ''}`
           : `${l.finisherScore && l.finisherScore !== 'Unfinished' ? `${l.finisherScore} · ` : ''}${moves} logged`;
         return (
-          <button key={l.id} className="alt" onClick={() => go({ name: 'summary', id: l.id })}>
-            <div><b>{title}</b><div className="small muted">{when} · {detail}</div></div>
-          </button>
+          <div key={l.id} className="alt" style={{ paddingRight: 12 }}>
+            <button className="item" style={{ borderTop: 0, flex: 1, padding: 0 }} onClick={() => go({ name: 'summary', id: l.id })}>
+              <div><b>{title}</b><div className="small muted">{when} · {detail}</div></div>
+            </button>
+            <LogMenu id={l.id} title={title} />
+          </div>
         );
       })}
       <p className="small muted">{DATA.exercises.length} sandbag and functional moves in the library.</p>

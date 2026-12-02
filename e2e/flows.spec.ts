@@ -634,3 +634,68 @@ test('long exercise names wrap in full on a narrow phone', async ({ page }) => {
     expect(await indented.count()).toBeGreaterThanOrEqual(3);
   }
 });
+
+async function logShortWorkout(page: Page) {
+  await page.getByTestId('fab-add').click();
+  await page.getByRole('button', { name: /^Build/ }).click();
+  await page.getByTestId('preset-full').click();
+  await page.getByTestId('start-workout').click();
+  await leaveWarmup(page);
+  await page.locator('.face b').first().click();
+  await page.getByTestId('log-set').click();
+  await page.clock.fastForward(65_000);
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByTestId('finish-workout').click();
+  const save = page.getByTestId('save-workout');
+  const confirmFinish = page.getByRole('dialog').getByRole('button', { name: 'Finish' });
+  await expect(save.or(confirmFinish)).toBeVisible();
+  if (await confirmFinish.isVisible().catch(() => false)) await confirmFinish.click();
+  await save.click();
+  await expect(page.getByTestId('summary-time')).toBeVisible();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+}
+
+async function deleteLogged(page: Page, from: 'feed' | 'progress') {
+  await page.getByTestId(from === 'feed' ? 'nav-feed' : 'nav-progress').click();
+  const menu = page.locator('[data-testid^="log-menu-"]');
+  await expect(menu).toHaveCount(1);
+  await menu.click();
+  await page.getByTestId('delete-workout').click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('confirm-delete')).toHaveCount(0);
+  await expect(menu).toHaveCount(1);
+  await menu.click();
+  await page.getByTestId('delete-workout').click();
+  await page.getByTestId('confirm-delete').click();
+  await expect(page.getByText('Workout deleted')).toBeVisible();
+}
+
+test('a logged workout can be deleted from Feed or Progress', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const tile = page.getByTestId('day-2026-12-01');
+  await logShortWorkout(page);
+  await expect(page.getByTestId('week-count')).toContainText(/1 of \d+ done/);
+  await expect(tile).toContainText('DONE');
+
+  await deleteLogged(page, 'feed');
+  await expect(page.getByTestId('feed-empty')).toBeVisible();
+  await page.getByTestId('nav-progress').click();
+  await expect(page.getByTestId('workout-count')).toContainText('0/');
+  await expect(page.getByText('Your finished workouts and cardio land here.')).toBeVisible();
+  await page.getByTestId('nav-train').click();
+  await expect(page.getByTestId('week-count')).toContainText(/0 of \d+ done/);
+  await expect(tile).not.toContainText('DONE');
+  await expect(tile).toContainText('TODAY');
+  await expect(tile.locator('.startbtn')).toHaveText('Start');
+
+  await logShortWorkout(page);
+  await expect(tile).toContainText('DONE');
+  await deleteLogged(page, 'progress');
+  await expect(page.getByText('Your finished workouts and cardio land here.')).toBeVisible();
+  await page.getByTestId('nav-feed').click();
+  await expect(page.getByTestId('feed-empty')).toBeVisible();
+  await page.getByTestId('nav-train').click();
+  await expect(tile).not.toContainText('DONE');
+  await expect(tile.locator('.startbtn')).toHaveText('Start');
+});

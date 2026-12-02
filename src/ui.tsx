@@ -29,7 +29,7 @@ export function Sheet({ title, subtitle, onClose, children }: { title?: string; 
 }
 
 /** The same dialog everywhere a native confirm() used to interrupt. */
-export function ConfirmDialog({ title, body, confirmLabel = 'Confirm', onConfirm, onCancel }: { title: string; body: string; confirmLabel?: string; onConfirm: () => void; onCancel: () => void }) {
+export function ConfirmDialog({ title, body, confirmLabel = 'Confirm', danger = false, onConfirm, onCancel }: { title: string; body: string; confirmLabel?: string; danger?: boolean; onConfirm: () => void; onCancel: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); };
     window.addEventListener('keydown', onKey);
@@ -43,7 +43,7 @@ export function ConfirmDialog({ title, body, confirmLabel = 'Confirm', onConfirm
         <p className="note">{body}</p>
         <div className="actions">
           <button className="ghost" onClick={onCancel}>Cancel</button>
-          <button className="primary" data-testid="confirm-yes" onClick={onConfirm}>{confirmLabel}</button>
+          <button className={danger ? 'danger' : 'primary'} data-testid={danger ? 'confirm-delete' : 'confirm-yes'} onClick={onConfirm}>{confirmLabel}</button>
         </div>
       </div>
     </>

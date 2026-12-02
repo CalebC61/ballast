@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useApp } from '../ctx';
-import { DATA, adapt, applyBlockBoundary, elapsedSeconds, metconScore, weeklyAdjust, type LogEntry, type Rating } from '../engine';
+import { elapsedSeconds, metconScore, type LogEntry, type Rating } from '../engine';
+import { recordLoggedWorkout } from '../logbook';
+import { LogMenu } from '../LogMenu';
 import { IconBack, Mark } from '../icons';
 import { clampSessionDate, fmtElapsed, friendlyDate, hms, kcalFor, loggedReps, resultsFrom, tally, xpFor } from '../plan';
 import { applyOverallEffort, countsAsTraining } from '../track';
@@ -41,11 +43,11 @@ export function Save() {
       id, date, kind: 'session', session, results, title: session.dayName, volume: stats.volume, kcal, xp, seconds, sets: Math.max(stats.logged, clock.rounds || today!.rounds || 0),
       finisherScore: score, note: note || undefined,
     };
-    const adapted = weeklyAdjust(applyBlockBoundary(DATA, profile, adapt(DATA, profile, state, session, results), date), date);
+    const recorded = recordLoggedWorkout(profile, state, entry);
     const workouts = fav
-      ? [...(adapted.workouts ?? []), { id: newId(), name: session.dayName, exerciseIds: session.items.map(i => i.exerciseId), created: date }]
-      : adapted.workouts;
-    setState({ ...adapted, workouts, log: [...adapted.log, entry] });
+      ? [...(recorded.workouts ?? []), { id: newId(), name: session.dayName, exerciseIds: session.items.map(i => i.exerciseId), created: date }]
+      : recorded.workouts;
+    setState({ ...recorded, workouts });
     setToday(null);
     clock.clear();
     go({ name: 'summary', id });
@@ -126,7 +128,7 @@ export function Summary() {
     : loggedRows[0] ? `${loggedRows[0].name} · ${loggedRows[0].line}` : fmtElapsed(seconds);
   return (
     <div>
-      <div className="top"><Mark /><div><div className="small muted">{profile.name || 'Ballast'}</div><h1 style={{ fontSize: 28 }}>{title}</h1></div></div>
+      <div className="top"><Mark /><div><div className="small muted">{profile.name || 'Ballast'}</div><h1 style={{ fontSize: 28 }}>{title}</h1></div><span className="grow" /><LogMenu id={entry.id} title={title} onDeleted={() => go({ name: 'train' })} /></div>
       <div className="card summarycard">
         <div className="small muted">{friendlyDate(entry.date)}</div>
         <p className="highlight">{highlight}</p>

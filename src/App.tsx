@@ -4,6 +4,7 @@ import { chime } from './chime';
 import { AppProvider, useApp, type Toast } from './ctx';
 import type { AppState, Profile } from './engine';
 import { IconFeed, IconLibrary, IconProfile, IconProgress, IconTrain } from './icons';
+import { UNDO_MS } from './logbook';
 import { showRestNotification } from './notify';
 import { hms } from './plan';
 import { fromHash, toHash, type Screen } from './route';
@@ -46,7 +47,7 @@ export default function App() {
   }, [route]);
   useEffect(() => {
     if (!toast) return;
-    const id = setTimeout(() => setToast(null), 3400);
+    const id = setTimeout(() => setToast(null), toast.undo ? UNDO_MS : 3400);
     return () => clearTimeout(id);
   }, [toast]);
   useEffect(() => {
@@ -129,7 +130,7 @@ export default function App() {
         {toast && (
           <div className="toast" role="status">
             <span>{toast.text}</span>
-            {toast.undo && <button className="linkish" onClick={() => { toast.undo?.(); setToast(null); }}>Undo</button>}
+            {toast.undo && <button className="linkish" data-testid="toast-undo" onClick={() => { toast.undo?.(); setToast(null); }}>Undo</button>}
           </div>
         )}
         {showNav && (

@@ -265,6 +265,7 @@ textarea { min-height: 72px; resize: vertical; }
 .modal h2 { margin: 0 0 8px; font-size: 20px; }
 .modal .actions { display: flex; gap: 8px; margin-top: 14px; }
 .modal .actions button { flex: 1; }
+.modal button.danger { background: #3a1414; color: #ffb4ae; border: 0; border-radius: 12px; min-height: 48px; font-weight: 800; }
 .toast {
   position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom));
   width: min(440px, calc(100% - 24px)); background: #222; border-radius: 14px; padding: 12px 14px; display: flex; justify-content: space-between; gap: 8px; align-items: center;

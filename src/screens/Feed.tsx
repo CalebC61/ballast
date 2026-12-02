@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../ctx';
+import { LogMenu } from '../LogMenu';
 import { fmtDuration, formatDist, friendlyDate } from '../plan';
 
 export function Feed() {
@@ -23,7 +24,10 @@ export function Feed() {
         ].filter(Boolean);
         return (
           <article key={l.id} className="card">
-            <button className="item" style={{ borderTop: 0, paddingTop: 0 }} onClick={() => go({ name: 'summary', id: l.id })}><b>{title}</b><span className="small muted">{friendlyDate(l.date)}</span></button>
+            <div className="between">
+              <button className="item" style={{ borderTop: 0, paddingTop: 0, flex: 1 }} onClick={() => go({ name: 'summary', id: l.id })}><b>{title}</b><span className="small muted">{friendlyDate(l.date)}</span></button>
+              <LogMenu id={l.id} title={title} />
+            </div>
             <div className="meta">{bits.join(' · ') || 'Logged'}</div>
             {l.note && <p className="note">{l.note}</p>}
             {noteFor === l.id && (

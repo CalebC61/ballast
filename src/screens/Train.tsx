@@ -10,6 +10,7 @@ import { cardioKindOf, discardInProgress, previewStrength } from '../preview';
 import { readSettings } from '../settings';
 import { TIMING } from '../timing';
 import { today as todayDate } from '../today';
+import { dayTile } from '../logbook';
 import { buildWeek, legWarning, loggedDates, moveOpenDay, preferredTypesOf, regenerateDay, regenerateRemaining, regenerateWeek, resizeDay, skipDay, settingsKey, workoutShareText, typeLabel, type WeekDayPlan, type WeekPlan } from '../week';
 const DAY = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 const CARDIO_DAY = new Set(['run', 'jog', 'ruck', 'intervals', 'hiit']);
@@ -181,6 +182,7 @@ export function Train() {
       <div className="carousel" data-testid="week-carousel" ref={scroller} onScroll={onScroll}>
         {week?.days.map(d => {
           const logged = doneSet.has(d.date);
+          const status = d.rest ? 'rest' : dayTile(d.date, date, logged);
           const anchor = d.session?.items.find(i => i.anchor) ?? d.session?.items[0];
           const pat = anchor ? exById(DATA, anchor.exerciseId)?.pattern : d.type === 'ruck' ? 'carry' : 'locomotion';
           const work = d.session ? countWork(d.session) : null;
@@ -196,7 +198,7 @@ export function Train() {
               }}
               onClick={e => { if ((e.target as HTMLElement).closest('.tilemenu, .startbtn') || (e.currentTarget as HTMLDivElement).dataset.moved || d.rest) return; openDay(d); }}>
               <div className="hero-media" style={clip ? { backgroundImage: `url(${thumbUrl(clip.id)})` } : undefined}>
-                <span className="badge">{logged ? 'DONE' : d.rest ? 'REST' : d.date < date ? 'MISSED' : d.date === date ? 'TODAY' : typeLabel(d.type).toUpperCase()}</span>
+                <span className="badge">{status === 'done' ? 'DONE' : status === 'rest' ? 'REST' : status === 'missed' ? 'MISSED' : d.date === date ? 'TODAY' : typeLabel(d.type).toUpperCase()}</span>
                 {!d.rest && (logged || !started) && (
                   <button className="tilemenu" data-testid={`day-menu-${d.date}`} aria-label="Workout options" onClick={e => { e.stopPropagation(); setDayMenu(d.date); }}><IconDots /></button>
                 )}
@@ -204,7 +206,7 @@ export function Train() {
                 <div className="hero-copy">
                   <h2>{title}</h2>
                   {!d.rest && !logged && d.date === date && <div className="ready" data-testid="readiness-label"><b>{ready.label === 'Already trained' ? 'Ready' : ready.label}</b></div>}
-                  {!d.rest && !logged && <button className="primary startbtn" onClick={e => { e.stopPropagation(); openDay(d); }}>{started ? 'Resume' : 'Start'}</button>}
+                  {(status === 'start' || status === 'missed') && <button className="primary startbtn" onClick={e => { e.stopPropagation(); openDay(d); }}>{started ? 'Resume' : 'Start'}</button>}
                 </div>
               </div>
               {!d.rest && <div className="hero-body">
