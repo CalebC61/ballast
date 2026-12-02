@@ -1,10 +1,12 @@
 name: Android APK
 
 on:
-  push:
-    branches:
-      - cursor/capacitor-android-3e72
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: android-apk-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -41,7 +43,16 @@ jobs:
       - run: npx cap sync android
       - name: Build debug and unsigned release APKs
         working-directory: android
-        run: chmod +x gradlew && ./gradlew assembleDebug assembleRelease --no-daemon
+        run: |
+          chmod +x gradlew
+          for attempt in 1 2 3; do
+            if ./gradlew assembleDebug assembleRelease --no-daemon; then
+              exit 0
+            fi
+            echo "Gradle attempt ${attempt} failed. Waiting before retry."
+            sleep $((attempt * 40))
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: ballast-debug-apk
