@@ -10,7 +10,7 @@ No signing key is stored in this repo. The release APK produced here is unsigned
 
 - Node.js 22
 - JDK 21
-- The Android SDK, with platform `android-36` and build-tools `35.0.0` (Android Studio or `sdkmanager`)
+- The Android SDK, with platform `android-36` and build-tools `36.0.0` (Android Studio or `sdkmanager`)
 - `ANDROID_HOME` pointing at the SDK
 
 ## Debug APK
@@ -56,10 +56,10 @@ keytool -genkeypair -v \
   -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-Align the unsigned APK, then sign it. `zipalign` and `apksigner` are in the SDK build-tools directory (`$ANDROID_HOME/build-tools/35.0.0/`).
+Align the unsigned APK, then sign it. `zipalign` and `apksigner` are in the SDK build-tools directory (`$ANDROID_HOME/build-tools/36.0.0/`).
 
 ```bash
-export BT="$ANDROID_HOME/build-tools/35.0.0"
+export BT="$ANDROID_HOME/build-tools/36.0.0"
 "$BT/zipalign" -p -f 4 \
   android/app/build/outputs/apk/release/app-release-unsigned.apk \
   app-release-aligned.apk
