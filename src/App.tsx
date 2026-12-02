@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { AUTO_KEY, DAY_MS, buildBackup, readMeta, shouldPromptBackup, writeMeta } from './backup';
 import { chime } from './chime';
 import { CloudSync } from './cloud';
+import { PrivacyScreen, watchPrivacyLink } from './health-connect';
 import { AppProvider, useApp, type Toast } from './ctx';
 import type { AppState, Profile } from './engine';
 import { IconFeed, IconLibrary, IconProfile, IconProgress, IconTrain } from './icons';
@@ -38,6 +39,7 @@ export default function App() {
   const [toast, setToast] = useState<Toast | null>(null);
   const clock = useClock();
 
+  useEffect(() => watchPrivacyLink(() => { location.hash = '#privacy'; }), []);
   useEffect(() => {
     const onHash = () => setRoute(fromHash(location.hash));
     window.addEventListener('hashchange', onHash);
@@ -125,6 +127,7 @@ export default function App() {
           {route.name === 'cardio' && <Cardio />}
           {route.name === 'exercise' && <ExerciseDetail />}
           {route.name === 'manual' && <Build />}
+          {route.name === 'privacy' && <PrivacyScreen />}
         </div>
         <CloudSync />
         <BackupPrompt />

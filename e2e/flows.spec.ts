@@ -92,6 +92,7 @@ test('profile offers Google sign-in while logged out', async ({ page }) => {
   await expect(page.getByTestId('sign-in-google')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
   await expect(page.getByTestId('sign-out')).toHaveCount(0);
+  await expect(page.getByTestId('health-connect')).toHaveCount(0);
 });
 
 test('the header and tab bar clear a simulated status bar and gesture bar', async ({ page }) => {

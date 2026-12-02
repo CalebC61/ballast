@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../ctx';
 import { elapsedSeconds, metconScore, type LogEntry, type Rating } from '../engine';
+import { HeartRateNote, rememberHealth } from '../health-connect';
 import { recordLoggedWorkout } from '../logbook';
 import { LogMenu } from '../LogMenu';
 import { IconBack, Mark } from '../icons';
@@ -48,6 +49,7 @@ export function Save() {
       ? [...(recorded.workouts ?? []), { id: newId(), name: session.dayName, exerciseIds: session.items.map(i => i.exerciseId), created: date }]
       : recorded.workouts;
     setState({ ...recorded, workouts });
+    rememberHealth((savedId, health) => setState(s => ({ ...s, log: s.log.map(l => l.id === savedId ? { ...l, health } : l) })), entry, profile);
     setToday(null);
     clock.clear();
     go({ name: 'summary', id });
@@ -141,6 +143,7 @@ export function Summary() {
         </div>
       </div>
       {entry.distanceM ? <p className="meta">{(entry.distanceM / (profile.units === 'kg' ? 1000 : 1609.344)).toFixed(2)} {profile.units === 'kg' ? 'km' : 'mi'}{entry.offplan?.ruck ? ` · ruck ${entry.offplan.ruck} ${profile.units}` : ''}</p> : null}
+      <HeartRateNote health={entry.health} />
       {entry.photo && <img className="shot" alt="" src={entry.photo} />}
       <label className="chip" style={{ display: 'inline-block', marginTop: 8 }}>Add photo<input hidden type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) addPhoto(f); }} /></label>
       {entry.session?.finisher && <p className="note">Finisher · {entry.session.finisher.formatId} · {entry.session.finisher.minutes} min</p>}
