@@ -1,4 +1,5 @@
 import demos from './data/demos.json';
+import { isNativeApp, openExternal } from './native';
 import { demoUrl } from './track';
 
 export interface DemoClip { id: string; title: string; url: string }
@@ -64,6 +65,11 @@ export function DemoThumbs({ exercise }: { exercise: { id?: string; name: string
           rel="noopener noreferrer"
           aria-label={`Open ${c.title || exercise.name} on YouTube`}
           onClick={event => {
+            if (isNativeApp()) {
+              event.preventDefault();
+              void openExternal(youtubeWatchUrl(c.id));
+              return;
+            }
             if (!onAndroid()) return;
             event.preventDefault();
             window.location.assign(youtubeIntentUrl(c.id));

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Ballast</string>
+    <string name="title_activity_main">Ballast</string>
+    <string name="package_name">com.calebcerdhe.ballast</string>
+    <string name="custom_url_scheme">com.calebcerdhe.ballast</string>
+</resources>

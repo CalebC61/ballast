@@ -87,6 +87,18 @@ test.beforeEach(async ({ page }) => {
   await boot(page);
 });
 
+test('the header and tab bar clear a simulated status bar and gesture bar', async ({ page }) => {
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--safe-area-inset-top', '47px');
+    root.style.setProperty('--safe-area-inset-bottom', '34px');
+  });
+  const headerTop = await page.locator('.top').first().evaluate(el => el.getBoundingClientRect().top);
+  expect(headerTop).toBeGreaterThanOrEqual(47);
+  const tabGap = await page.getByTestId('nav-train').evaluate(el => window.innerHeight - el.getBoundingClientRect().bottom);
+  expect(tabGap).toBeGreaterThanOrEqual(34);
+});
+
 test('each train tile opens a preview, and only Start begins it', async ({ page }) => {
   const tiles = page.locator('[data-testid^="day-"]:not([data-testid^="day-menu-"]):not([data-rest="1"])');
   const count = await tiles.count();

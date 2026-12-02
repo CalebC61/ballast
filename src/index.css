@@ -23,12 +23,19 @@ button { border: 0; background: transparent; }
 input, select, textarea { background: #242428; border: 0; border-radius: 12px; padding: 12px; color: #fff; font-size: 16px; }
 input[type="checkbox"] { width: auto; padding: 0; accent-color: var(--acc); }
 button { cursor: pointer; }
+:root {
+  --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+}
 .app { max-width: 480px; margin: 0 auto; min-height: 100dvh; background: var(--bg); position: relative; --chrome: 0px; }
-.app.has-nav { --chrome: calc(72px + env(safe-area-inset-bottom)); }
-.app.has-dock { --chrome: calc(96px + env(safe-area-inset-bottom)); }
+.app.has-nav { --chrome: calc(72px + var(--safe-bottom)); }
+.app.has-dock { --chrome: calc(96px + var(--safe-bottom)); }
 .pad {
-  position: fixed; top: 0; bottom: var(--chrome); left: 0; right: 0; margin: 0 auto;
-  width: min(480px, 100%); overflow: auto; padding: 14px 16px 20px;
+  position: fixed; top: var(--safe-top); bottom: var(--chrome); left: 0; right: 0; margin: 0 auto;
+  width: min(480px, 100%); overflow: auto;
+  padding: 14px calc(16px + var(--safe-right)) 20px calc(16px + var(--safe-left));
 }
 .scrollpad { height: 12px; }
 .shuffle { width: 100%; min-height: 48px; margin: 8px 0; }
@@ -132,10 +139,10 @@ input.checky, input[type="checkbox"] { width: 44px; height: 44px; }
 .bar i { display: block; height: 100%; background: var(--acc); }
 .dock {
   position: fixed; z-index: 20; left: 50%; transform: translateX(-50%); width: min(480px, 100%);
-  bottom: 0; padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+  bottom: 0; padding: 10px calc(16px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(16px + var(--safe-left));
   background: linear-gradient(#0000, #000 28%); display: flex; gap: 8px; align-items: center;
 }
-.dock.above { bottom: 62px; }
+.dock.above { bottom: calc(62px + var(--safe-bottom)); }
 .primary, .logset {
   width: 100%; flex: 1; border: 0; background: var(--acc); color: var(--ink); font-weight: 800; font-size: 17px;
   border-radius: 16px; min-height: 56px; padding: 12px 16px;
@@ -150,19 +157,19 @@ input.checky, input[type="checkbox"] { width: 44px; height: 44px; }
 .nav {
   position: fixed; z-index: 25; left: 50%; transform: translateX(-50%); width: min(480px, 100%);
   bottom: 0; display: flex; background: #0a0a0a; border-top: 1px solid #1c1c1e;
-  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+  padding: 6px calc(6px + var(--safe-right)) calc(6px + var(--safe-bottom)) calc(6px + var(--safe-left));
 }
 .nav button { flex: 1; background: transparent; border: 0; color: #7d7d82; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; font-weight: 700; padding: 8px 0; min-height: 44px; }
 .nav button.on { color: var(--acc); }
 .fab {
-  position: fixed; z-index: 26; right: max(16px, calc(50vw - 240px + 16px)); bottom: calc(74px + env(safe-area-inset-bottom));
+  position: fixed; z-index: 26; right: max(16px, calc(50vw - 240px + 16px)); bottom: calc(74px + var(--safe-bottom));
   width: 56px; height: 56px; border-radius: 28px; border: 0; background: var(--acc); color: var(--ink); display: grid; place-items: center;
   box-shadow: 0 8px 24px #000a;
 }
 .backdrop { position: fixed; inset: 0; background: #000b; z-index: 40; border: 0; padding: 0; }
 .sheet {
   position: fixed; z-index: 41; left: 50%; transform: translateX(-50%); bottom: 0; width: min(480px, 100%);
-  background: #161618; border-radius: 22px 22px 0 0; padding: 8px 16px calc(18px + env(safe-area-inset-bottom));
+  background: #161618; border-radius: 22px 22px 0 0; padding: 8px calc(16px + var(--safe-right)) calc(18px + var(--safe-bottom)) calc(16px + var(--safe-left));
   max-height: min(86dvh, 760px); overflow: auto;
 }
 .handle { width: 40px; height: 4px; border-radius: 4px; background: #3a3a3e; margin: 6px auto 12px; }
@@ -222,7 +229,7 @@ textarea { min-height: 72px; resize: vertical; }
 .dots { display: flex; gap: 8px; margin-top: 16px; }
 .dots i { width: 8px; height: 8px; border-radius: 99px; background: #2a2a2e; }
 .dots i.on, .dots i.done { background: #00d4ff; }
-.onboard { padding-bottom: 120px; }
+.onboard { padding-bottom: calc(120px + var(--safe-bottom)); }
 .face { align-items: flex-start; }
 .face .exrow { flex: 1; background: transparent; padding: 0; }
 .clockface.work { background: #062028; }
@@ -267,7 +274,7 @@ textarea { min-height: 72px; resize: vertical; }
 .modal .actions button { flex: 1; }
 .modal button.danger { background: #3a1414; color: #ffb4ae; border: 0; border-radius: 12px; min-height: 48px; font-weight: 800; }
 .toast {
-  position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom));
+  position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(84px + var(--safe-bottom));
   width: min(440px, calc(100% - 24px)); background: #222; border-radius: 14px; padding: 12px 14px; display: flex; justify-content: space-between; gap: 8px; align-items: center;
 }
 .pills { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 8px 0; }

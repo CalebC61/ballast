@@ -9,6 +9,15 @@ lerna-debug.log*
 
 node_modules
 dist
+
+# Android build output and signing keys. The android/ project itself is committed.
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/captures/
+*.jks
+*.keystore
 dist-ssr
 *.local
 test-results

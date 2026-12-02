@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { DATA, exById } from './engine';
 import { demoClips, thumbUrl, youtubeIntentUrl, youtubeWatchUrl } from './demo';
+import { isNativeApp, openExternal } from './native';
 import { Glyph } from './icons';
 
 function onAndroid() {
@@ -33,6 +34,11 @@ export function MoveThumb({ exerciseId, name, pattern, size = 48 }: { exerciseId
         style={style}
         onClick={event => {
           event.stopPropagation();
+          if (isNativeApp()) {
+            event.preventDefault();
+            void openExternal(youtubeWatchUrl(clip.id));
+            return;
+          }
           if (!onAndroid()) return;
           event.preventDefault();
           window.location.assign(youtubeIntentUrl(clip.id));
