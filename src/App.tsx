@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { AUTO_KEY, DAY_MS, buildBackup, readMeta, shouldPromptBackup, writeMeta } from './backup';
 import { chime } from './chime';
+import { CloudSync } from './cloud';
 import { AppProvider, useApp, type Toast } from './ctx';
 import type { AppState, Profile } from './engine';
 import { IconFeed, IconLibrary, IconProfile, IconProgress, IconTrain } from './icons';
@@ -125,6 +126,7 @@ export default function App() {
           {route.name === 'exercise' && <ExerciseDetail />}
           {route.name === 'manual' && <Build />}
         </div>
+        <CloudSync />
         <BackupPrompt />
         <RestWatcher />
         {toast && (

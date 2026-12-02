@@ -87,6 +87,13 @@ test.beforeEach(async ({ page }) => {
   await boot(page);
 });
 
+test('profile offers Google sign-in while logged out', async ({ page }) => {
+  await page.getByTestId('nav-profile').click();
+  await expect(page.getByTestId('sign-in-google')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
+  await expect(page.getByTestId('sign-out')).toHaveCount(0);
+});
+
 test('the header and tab bar clear a simulated status bar and gesture bar', async ({ page }) => {
   await page.evaluate(() => {
     const root = document.documentElement;
