@@ -1,0 +1,17 @@
+{
+  "goblet_sandbag_squat": "moves/Goblet_Squat.webp",
+  "squat_to_press_out": "moves/Kettlebell_Thruster.webp",
+  "offset_squat": "moves/Goblet_Squat.webp",
+  "single_leg_rdl": "moves/Kettlebell_One-Legged_Deadlift.webp",
+  "single_leg_suitcase_rdl": "moves/Kettlebell_One-Legged_Deadlift.webp",
+  "sandbag_swing": "moves/One-Arm_Kettlebell_Swings.webp",
+  "sandbag_thruster": "moves/Kettlebell_Thruster.webp",
+  "sandbag_high_pull": "moves/Kettlebell_Sumo_High_Pull.webp",
+  "ground_to_shoulder": "moves/One-Arm_Kettlebell_Clean.webp",
+  "half_kneeling_shoulder": "moves/One-Arm_Kettlebell_Clean.webp",
+  "sandbag_clean": "moves/One-Arm_Kettlebell_Clean.webp",
+  "hang_clean": "moves/Kettlebell_Hang_Clean.webp",
+  "sandbag_snatch": "moves/One-Arm_Kettlebell_Split_Snatch.webp",
+  "squat_clean_thruster": "moves/Kettlebell_Thruster.webp",
+  "clean_thruster_toss_complex": "moves/Kettlebell_Thruster.webp"
+}

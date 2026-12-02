@@ -1,0 +1,23 @@
+{
+  "note": "Placeholder cardio and strength cross-talk. Replace with researched values. Logs store a calendar date, so the windows are in days: a run trims lower-body work for the next two days, and a leg day softens the next day's run or ruck.",
+  "legPatterns": ["squat", "hinge", "lunge"],
+  "cardioLookbackDays": 2,
+  "legLookbackDays": 1,
+  "cardio": {
+    "minutesAtFullCut": 40,
+    "distanceMAtFullCut": 5000,
+    "ruckAtFullCut": 30,
+    "maxVolumeCut": 0.3
+  },
+  "heavyLeg": {
+    "setsAtFullCut": 8,
+    "maxMinutesCut": 0.25,
+    "maxDistanceCut": 0.2,
+    "maxRuckCut": 0.25
+  },
+  "defaults": {
+    "run": { "minutes": 30, "distanceM": 5000, "ruck": 0 },
+    "jog": { "minutes": 30, "distanceM": 4000, "ruck": 0 },
+    "ruck": { "minutes": 40, "distanceM": 4000, "ruck": 20 }
+  }
+}

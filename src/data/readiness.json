@@ -1,0 +1,6 @@
+{
+  "note": "Placeholder readiness scaling. Replace these factors with researched values. Volume multiplies working sets. Intensity multiplies the load ceiling, still capped by the engine jump limit and by loads the user owns.",
+  "fresh": { "volume": 1.25, "intensity": 1.05, "dropBallistic": false },
+  "normal": { "volume": 1, "intensity": 1, "dropBallistic": false },
+  "beat": { "volume": 0.7, "intensity": 0.9, "dropBallistic": true }
+}

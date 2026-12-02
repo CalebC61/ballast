@@ -1,0 +1,31 @@
+{
+  "note": "Goal by days per week. Letters: S strength, C conditioning, I intervals, E easy aerobic, L long, H hybrid stations, R recovery. Rest days are filled in around these.",
+  "general": {
+    "2": ["S", "S"],
+    "3": ["S", "C", "S"],
+    "4": ["S", "E", "S", "C"],
+    "5": ["S", "E", "C", "S", "L"],
+    "6": ["S", "E", "C", "S", "E", "L"]
+  },
+  "strength": {
+    "2": ["S", "S"],
+    "3": ["S", "S", "C"],
+    "4": ["S", "S", "E", "S"],
+    "5": ["S", "S", "E", "S", "C"],
+    "6": ["S", "S", "E", "S", "I", "R"]
+  },
+  "hybrid": {
+    "2": ["I", "S"],
+    "3": ["I", "S", "H"],
+    "4": ["I", "S", "E", "H"],
+    "5": ["S", "I", "E", "S", "H"],
+    "6": ["S", "I", "E", "S", "H", "E"]
+  },
+  "ruck": {
+    "2": ["L", "S"],
+    "3": ["L", "S", "I"],
+    "4": ["S", "I", "S", "L"],
+    "5": ["S", "I", "S", "E", "L"],
+    "6": ["S", "I", "S", "E", "L", "R"]
+  }
+}

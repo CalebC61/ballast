@@ -1,5 +1,6 @@
 {
-  "eliCapPct": 15,
+  "eliCapPct": 10,
+  "bigJumpPct": 15,
   "returnAfterDays": 14,
   "returnVolumePct": 80,
   "beatUpVolumeCut": 30,

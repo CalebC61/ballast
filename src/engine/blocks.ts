@@ -15,10 +15,11 @@ function fromItem(d: Data, it: SessionItem, idx: number, tag?: string): BlockExe
 export function describeFormat(formatId: string, c: ClockCfg, nEx: number, rounds?: number, restSec?: number): { name: string; summary: string; howTo: string[] } {
   const rest = restSec ? mmss(restSec) : '';
   switch (formatId) {
-    case 'strength': return { name: 'Straight sets', summary: `${rounds ?? ''} sets · rest ${rest}`.trim(), howTo: ['Do one set at the target reps.', 'Tap the check when done. Rest starts in the timer bar.', 'Start the next set when rest hits 0:00.'] };
+    case 'strength': return { name: 'Straight sets', summary: `${rounds ?? ''} sets · rest ${rest}`.trim(), howTo: ['Do one set at the target reps.', 'Tap the set chip when done. Rest starts immediately.', 'Tap it again to undo. Hold it to change reps or load.'] };
     case 'superset': return { name: 'Superset', summary: `${rounds} rounds · rest ${rest} after each round`, howTo: [`Do one set of each exercise (${Array.from({ length: nEx }, (_, i) => `A${i + 1}`).join(' → ')}) back to back, no rest between them.`, `Then rest ${rest}. That is one round.`, `Repeat for ${rounds} rounds.`] };
     case 'flow': return { name: 'Warm-up flow', summary: `${rounds} easy rounds · about ${c.minutes} min`, howTo: [`Move through the list ${rounds} times at an easy pace with a light bag.`, 'No rest needed. Get warm and loose, not tired.'] };
-    case 'emom': case 'intervals': case 'deathby': return { name: 'EMOM', summary: `Every minute on the minute · ${c.minutes} min`, howTo: [
+    case 'intervals': return { name: 'Intervals', summary: `${c.work ?? 30}s hard / ${c.rest ?? 60}s easy`, howTo: ['Work for the hard interval, then ease off for the rest.', 'Keep the hard parts at an effort you could not hold a conversation through.', 'Stop if your form breaks. This is not a max-out.'] };
+    case 'emom': case 'deathby': return { name: 'EMOM', summary: `Every minute on the minute · ${c.minutes} min`, howTo: [
       'Start the timer. At the top of each minute, do the listed work.',
       nEx > 1 ? `Rotate through the ${nEx} movements: minute 1 = first, minute 2 = second, and so on, then repeat.` : 'Do the same work every minute.',
       'Rest for whatever is left of the minute. If you cannot finish inside the minute, cut reps next minute.'] };
@@ -31,10 +32,20 @@ export function describeFormat(formatId: string, c: ClockCfg, nEx: number, round
 }
 
 export function clockFor(formatId: string, minutes: number): ClockCfg {
-  if (['emom', 'intervals', 'deathby'].includes(formatId)) return { mode: 'emom', minutes, window: 60 };
+  if (formatId === 'deathby' || formatId === 'emom') return { mode: 'emom', minutes, window: 60 };
   if (formatId === 'e2mom') return { mode: 'emom', minutes, window: 120 };
   if (formatId === 'amrap' || formatId === 'density') return { mode: 'amrap', minutes };
-  if (formatId === 'tabata') { const rounds = Math.max(8, Math.round(minutes * 60 / 30)); return { mode: 'tabata', minutes, work: 20, rest: 10, rounds }; }
+  if (formatId === 'tabata') {
+    const work = 20, rest = 10;
+    const rounds = Math.max(4, Math.round((minutes * 60) / (work + rest)));
+    return { mode: 'tabata', minutes: Math.round(rounds * (work + rest) / 60 * 10) / 10, work, rest, rounds };
+  }
+  if (formatId === 'intervals' || formatId === 'run_intervals' || formatId === 'ruck_intervals') {
+    const work = 30, rest = 60;
+    const rounds = Math.max(3, Math.round((minutes * 60) / (work + rest)));
+    return { mode: 'interval', minutes: Math.round(rounds * (work + rest) / 60 * 10) / 10, work, rest, rounds };
+  }
+  if (formatId.startsWith('run_') || formatId.startsWith('ruck_')) return { mode: 'steady', minutes };
   return { mode: 'fortime', minutes };
 }
 
@@ -48,12 +59,21 @@ export function buildBlocks(d: Data, p: Profile, st: AppState, o: BuildOpts, s: 
   const out: WorkoutBlock[] = [];
   // Warm-up: 3 easy, non-ballistic, level-1 moves from the database with the lightest owned load.
   const wpool = d.exercises.filter(e => e.level <= 1 && !e.ballistic && !used.has(e.id) && isEligible(e, p, st, o.date, 'beat', o.extraExclude ?? []));
+  const mainPats = [...new Set(s.items.map(it => exById(d, it.exerciseId)?.pattern).filter((p): p is string => !!p))];
+  const friendly = mainPats.filter(p => ['squat', 'hinge', 'lunge', 'pull', 'hpress', 'vpress', 'shoulder', 'core'].includes(p));
+  const groups: string[][] = friendly.slice(0, 3).map(p => [p]);
+  for (const g of [['squat', 'lunge'], ['hinge', 'pull'], ['core', 'shoulder']]) {
+    if (groups.length >= 3) break;
+    if (groups.some(x => x.some(p => g.includes(p)))) continue;
+    groups.push(g);
+  }
   const wex: Exercise[] = [];
-  for (const pats of [['squat', 'lunge'], ['hinge', 'pull'], ['core', 'shoulder']]) { const e = wpool.find(x => pats.includes(x.pattern) && !wex.includes(x)); if (e) wex.push(e); }
+  for (const pats of groups) { const e = wpool.find(x => pats.includes(x.pattern) && !wex.includes(x)); if (e) wex.push(e); }
   const wmin = 5;
   out.push(block('warmup', 'warmup', 'Warm-up', 'flow', { mode: 'countup', minutes: wmin }, wex.map(e => {
-    const l = e.usesBag ? snapToBag(e, startEliMax(p) * 0.5, p, d.factors)?.load : undefined;
-    return { exerciseId: e.id, name: e.name, sets: 1, reps: [e.dose === 'reps' ? 8 : 1], dose: e.dose, amount: e.dose === 'time' ? 20 : e.dose === 'distance' ? 20 : undefined, load: l, cue: e.cue };
+    const l = e.usesBag ? snapToBag(e, startEliMax(p) * 0.35, p, d.factors) : null;
+    const load = l?.fits ? l.load : undefined;
+    return { exerciseId: e.id, name: e.name, sets: 1, reps: [e.dose === 'reps' ? 8 : 1], dose: e.dose, amount: e.dose === 'time' ? 20 : e.dose === 'distance' ? 20 : undefined, load, cue: e.cue };
   }), 2));
   // Main work: power and anchor as straight sets; pairs as supersets; leftover accessories as a superset/circuit.
   const items = s.items; let n = 1; const letters = 'ABCDEFG';
@@ -63,13 +83,13 @@ export function buildBlocks(d: Data, p: Profile, st: AppState, o: BuildOpts, s: 
     if (taken.has(i)) return;
     if (it.slot === 'power' || it.anchor) {
       taken.add(i); const L = label();
-      out.push(block(`main${n}`, 'main', `${L} · ${it.anchor ? 'Main lift' : 'Power'}`, 'strength', { mode: 'rest', minutes: rc / 60 }, [fromItem(d, it, i, `${L}1`)], it.sets, rc)); n++;
+      out.push(block(`main${n}`, 'main', `${L} · ${it.anchor ? 'Main lift' : 'Power'}`, 'strength', { mode: 'rest', minutes: rc / 60 }, [fromItem(d, it, i)], it.sets, rc)); n++;
       return;
     }
     const group = items.map((x, j) => ({ x, j })).filter(({ x, j }) => !taken.has(j) && !(x.slot === 'power' || x.anchor) && (it.slot === 'pair' ? (x.slot === 'pair' || x.slot === 'pair2') : !(x.slot === 'pair' || x.slot === 'pair2')));
     group.forEach(g => taken.add(g.j)); const L = label();
     const rounds = Math.max(...group.map(g => g.x.sets));
-    const exs = group.map((g, k) => fromItem(d, g.x, g.j, `${L}${k + 1}`));
+    const exs = group.map((g, k) => fromItem(d, g.x, g.j, group.length > 1 ? `A${k + 1}` : undefined));
     if (exs.length === 1) out.push(block(`main${n}`, 'main', `${L} · Accessory`, 'strength', { mode: 'rest', minutes: ra / 60 }, exs, rounds, ra));
     else out.push(block(`main${n}`, 'main', `${L} · ${it.slot === 'pair' ? 'Superset' : 'Accessory circuit'}`, 'superset', { mode: 'rest', minutes: ra / 60 }, exs, rounds, ra));
     n++;
@@ -77,8 +97,8 @@ export function buildBlocks(d: Data, p: Profile, st: AppState, o: BuildOpts, s: 
   if (s.finisher) {
     const f = s.finisher; const clock = clockFor(f.formatId, f.minutes);
     const rounds = ['racesim', 'ruckhybrid'].includes(f.formatId) ? 1 : clock.mode === 'fortime' ? 3 : undefined;
-    out.push(block('finisher', 'finisher', s.kind === 'wod' ? 'WOD' : 'Finisher', f.formatId, clock, f.items.map(x => {
-      const e = exById(d, x.exerciseId); return { exerciseId: x.exerciseId, name: x.name, sets: 1, reps: [1], dose: e?.dose ?? 'reps', amount: x.amount, load: x.load, cue: e?.cue ?? '' };
+    out.push(block('finisher', 'finisher', s.kind === 'wod' ? 'WOD' : 'Finisher', f.formatId, clock, f.items.map((x, k) => {
+      const e = exById(d, x.exerciseId); return { exerciseId: x.exerciseId, name: x.name, sets: 1, reps: [1], dose: e?.dose ?? 'reps', amount: x.amount, load: x.load, cue: e?.cue ?? '', tag: f.items.length > 1 ? `A${k + 1}` : undefined };
     }), rounds));
   }
   out.push({ id: 'cooldown', kind: 'cooldown', title: 'Cool-down', formatId: 'flow', formatName: 'Cool-down', summary: '3 min easy', howTo: ['Walk easy and breathe through your nose until your heart rate settles.', 'Rate each exercise Easy / Right / Hard, then tap Finish & save.'], clock: { mode: 'countup', minutes: 3 }, exercises: [] });

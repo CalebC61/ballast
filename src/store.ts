@@ -1,15 +1,32 @@
-import { useEffect, useState } from 'react';
-import type { AppState, ItemResult, Profile, Readiness, Session, SessionKind } from './engine';
-const K = { profile: 'ballast.profile', state: 'ballast.state', today: 'ballast.today' };
-export interface Today { session: Session; results: Record<string, ItemResult>; extraExclude: string[]; readiness: Readiness; minutes: number; kind?: SessionKind; startedAt?: number; checked?: Record<string, boolean>; score?: string }
-const load = <T,>(k: string, def: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch { return def; } };
-export function usePersist<T>(k: keyof typeof K, def: T): [T, (v: T) => void] {
-  const [v, setV] = useState<T>(() => load(K[k], def));
-  useEffect(() => { if (v === undefined || v === null) localStorage.removeItem(K[k]); else localStorage.setItem(K[k], JSON.stringify(v)); }, [k, v]);
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import type { AppState, Profile } from './engine';
+import { migrateProfile, migrateRun, migrateState, migrateToday, migrateWeek } from './migrate';
+import { STORAGE_FULL, writeState, writeStorage } from './track';
+import { emptyState, type Today } from './today';
+
+const K = { profile: 'ballast.profile', state: 'ballast.state', today: 'ballast.today', run: 'ballast.run', week: 'ballast.week' };
+export const storageFullEvent = 'ballast-storage-full';
+const load = <T,>(k: string, def: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) as T : def; } catch { return def; } };
+
+function upgraded<T>(key: keyof typeof K, raw: T): T {
+  if (key === 'profile') return migrateProfile(raw) as T;
+  if (key === 'state') return migrateState(raw) as T;
+  if (key === 'run') return migrateRun(raw) as T;
+  if (key === 'week') return migrateWeek(raw) as T;
+  return migrateToday(raw) as T;
+}
+
+export function usePersist<T>(k: keyof typeof K, def: T): [T, Dispatch<SetStateAction<T>>] {
+  const [v, setV] = useState<T>(() => upgraded(k, load(K[k], def)));
+  useEffect(() => {
+    const key = K[k];
+    const result = k === 'state' ? writeState(localStorage, key, v) : writeStorage(localStorage, key, v == null ? null : JSON.stringify(v));
+    if (!result.ok || ('stripped' in result && result.stripped)) {
+      window.dispatchEvent(new CustomEvent(storageFullEvent, { detail: STORAGE_FULL }));
+    }
+  }, [k, v]);
   return [v, setV];
 }
-export const emptyState = (): AppState => ({ patterns: {}, paused: {}, weekSetAdj: 0, log: [] });
-export const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
-export const newId = () => Math.random().toString(36).slice(2, 10);
-export const blankProfile = (): Profile => ({ units: 'lb', bodyweight: 0, bags: [], kettlebells: [], experience: 2, programId: 'hybrid', eventDate: '', startDate: today(), daysPerWeek: 4, sessionMinutes: 45, restCompound: 120, restAccessory: 90, excluded: [], painAreas: [], unlockAdvanced: false });
-export function download(name: string, text: string, type = 'text/csv') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); }
+
+export { emptyState };
+export type { Today, Profile, AppState };

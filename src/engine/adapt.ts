@@ -1,11 +1,12 @@
 import type { AppState, Data, ItemResult, Profile, Session } from './types';
-import { addDays, eli, exById, ownedLoads, withinCap } from './core';
+import { addDays, eli, exById, ownedEquipment } from './core';
+import { classifyJump } from './loadstep';
+import { progressWhenStrong } from '../progress';
 import { getProgram, programPosition, weekStart } from './program';
 
 /** Apply one finished session to the progression state (pure: returns new state). Appendix C rules. */
 export function adapt(d: Data, p: Profile, st: AppState, s: Session, results: ItemResult[]): AppState {
   const next: AppState = JSON.parse(JSON.stringify(st));
-  const cap = d.engine.eliCapPct;
   const [lo, hi] = getProgram(d, p).blocks.find(b => b.name === s.blockName)?.repRange ?? [8, 12];
   for (const res of results) {
     const item = s.items.find(i => i.exerciseId === res.exerciseId); if (!item) continue;
@@ -13,25 +14,45 @@ export function adapt(d: Data, p: Profile, st: AppState, s: Session, results: It
     const cur = next.patterns[lad.id] ?? { rung: Math.max(0, lad.rungs.indexOf(ex.id)), reps: item.reps, missStreak: 0 };
     cur.rung = Math.max(0, lad.rungs.indexOf(ex.id)); cur.weight = item.load?.weight; cur.lastEli = item.eli;
     if (s.deload) { next.patterns[lad.id] = cur; continue; } // deloads excluded from progression math
-    const rating = res.rating ?? 'hard'; // unrated counts as Hard
-    const target = item.reps; const done = res.repsDone.length ? res.repsDone : target;
-    const missed = done.some((x, i) => x < (target[i] ?? 0));
+    const rating = res.rating ?? 'right'; // unrated is neutral
+    const target = item.reps; const logged = res.repsDone ?? [];
+    const complete = target.length > 0 && logged.length >= target.length;
+    const done = complete ? logged : logged;
+    const missed = !complete || done.some((x, i) => x < (target[i] ?? 0));
     cur.missStreak = missed ? cur.missStreak + 1 : 0;
     if (res.pain) {
       cur.rung = Math.max(0, cur.rung - 1); cur.reps = target.map((_, i) => Math.max(lo, lo + 2 - i)); cur.missStreak = 0;
       next.paused[ex.id] = addDays(s.date, d.engine.painExcludeDays);
+    } else if (!complete) {
+      if (cur.missStreak >= 2) { cur.rung = Math.max(0, cur.rung - 1); cur.missStreak = 0; cur.reps = target.map(() => lo); }
     } else if (cur.missStreak >= 2) {
       cur.rung = Math.max(0, cur.rung - 1); cur.missStreak = 0; cur.reps = target.map(() => lo);
     } else if (rating === 'easy') {
+      cur.tempo = false; cur.extraSets = 0;
       rungUp(cur);
-    } else if (rating === 'right' && done.every(x => x >= hi)) {
-      // heavier owned bag within cap?
-      const heavier = ex.usesBag ? ownedLoads(p.bags, ex.needsHandles).find(l => l.weight > (item.load?.weight ?? 0) && withinCap(item.eli, eli(ex, l.weight, p.bodyweight, l.handles, d.factors), cap)) : undefined;
-      if (heavier) { cur.weight = heavier.weight; cur.lastEli = eli(ex, heavier.weight, p.bodyweight, heavier.handles, d.factors); cur.reps = target.map(() => lo); }
-      else if (item.anchor) { cur.pendingRungUp = true; cur.reps = [...target.map(x => x), lo]; } // anchors change rung only at block boundary: add a set meanwhile
-      else rungUp(cur);
+    } else if (rating === 'right' && (done.every(x => x >= hi) || (done[done.length - 1] ?? 0) >= hi + 2)) {
+      const owned = ex.usesBag ? ownedEquipment(p, ex.needsHandles).filter(l => l.weight > (item.load?.weight ?? 0) + 0.01) : [];
+      const ranked = owned.map(l => ({ l, e: eli(ex, l.weight, p.bodyweight, l.handles, d.factors) })).sort((a, b) => a.l.weight - b.l.weight);
+      const candidate = ranked[0];
+      const jump = candidate && item.eli ? classifyJump(item.eli, candidate.e) : candidate ? 'ok' : 'block';
+      const heavier = candidate && jump !== 'block' ? candidate.l : undefined;
+      if (jump === 'big') cur.bigJump = true;
+      const step = progressWhenStrong({
+        reps: target, lo, hi, tempo: !!cur.tempo, extraSets: cur.extraSets ?? 0,
+        rung: cur.rung, rungMax: lad.rungs.length - 1, anchor: !!item.anchor, heavier,
+      });
+      cur.reps = step.reps;
+      cur.tempo = step.tempo;
+      cur.extraSets = step.extraSets;
+      cur.rung = step.rung;
+      cur.pendingRungUp = step.pendingRungUp || undefined;
+      if (step.weight != null && heavier) {
+        cur.weight = step.weight;
+        cur.lastEli = eli(ex, heavier.weight, p.bodyweight, heavier.handles, d.factors);
+      }
+    } else if (rating === 'hard') {
+      cur.reps = [...target];
     } else {
-      // Hard or Right-below-top: rep ladder, one more rep on the lowest set (capped at top of range)
       const reps = [...target]; let iMin = 0; reps.forEach((x, i) => { if (x < reps[iMin]) iMin = i; });
       if (reps[iMin] < hi) reps[iMin]++; cur.reps = reps;
     }
@@ -63,7 +84,7 @@ export function weeklyAdjust(st: AppState, date: string): AppState {
   const ws = weekStart(date); const prevWs = addDays(ws, -7);
   const res = st.log.filter(l => l.kind === 'session' && l.date >= prevWs && l.date < ws).flatMap(l => l.results ?? []);
   if (!res.length) return st;
-  const hard = res.filter(r => (r.rating ?? 'hard') === 'hard').length, easy = res.filter(r => r.rating === 'easy').length;
+  const hard = res.filter(r => r.rating === 'hard').length, easy = res.filter(r => r.rating === 'easy').length;
   const adj = hard > res.length / 2 ? -1 : easy > res.length / 2 ? 1 : 0;
   return { ...st, weekSetAdj: adj, weekAdjFor: ws };
 }

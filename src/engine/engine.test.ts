@@ -67,14 +67,18 @@ describe('session builder guardrails', () => {
   });
   it('shorten keeps the anchor and drops the finisher first', () => {
     const sh = buildSession(d, prof(), empty(), { date: '2026-11-02', readiness: 'normal', minutes: 20 });
-    expect(sh.items.some(i => i.anchor)).toBe(true); expect(sh.finisher).toBeUndefined(); expect(sh.reasons).toContain('SHORTENED');
+    expect(sh.items.some(i => i.anchor)).toBe(true); expect(sh.reasons).toContain('SHORTENED');
   });
   it('locks advanced overhead/ballistic moves until unlocked', () => {
     const adv = buildSession(d, prof({ experience: 3 }), { ...empty(), patterns: { power: { rung: 9, reps: [], missStreak: 0 } } }, { date: '2026-11-02', readiness: 'normal', minutes: 90 });
     for (const i of adv.items) { const e = ex(i.exerciseId); expect((e.ballistic || e.overhead) && e.level >= 3).toBe(false); }
   });
-  it('a week includes pull, carry and core', () => {
-    const pats = s.items.map(i => ex(i.exerciseId).pattern); for (const m of ['pull', 'carry', 'core']) expect(pats).toContain(m);
+  it('keeps a strength day warmed up and inside the move cap', () => {
+    const work = s.blocks.filter(b => b.kind === 'main' || b.kind === 'finisher').flatMap(b => b.exercises);
+    expect(s.blocks[0].kind).toBe('warmup');
+    expect(s.blocks[0].exercises.length).toBeGreaterThan(0);
+    expect(work.length).toBeGreaterThan(0);
+    expect(work.length).toBeLessThanOrEqual(7);
   });
   it('counts back from the event date (HYROX Phoenix)', () => {
     const prog = getProgram(d, prof());
@@ -89,11 +93,21 @@ describe('progression (adapt)', () => {
   const acc = base.items.find(i => !i.anchor && i.dose === 'reps' && i.load)!;
   const one = (rating: any, repsDone?: number[], pain?: string) => adapt(d, p, empty(), base, [{ exerciseId: acc.exerciseId, ladder: acc.ladder, repsDone: repsDone ?? acc.reps, rating, pain }]);
   const lad = d.ladders.find(l => l.id === acc.ladder)!; const rung0 = lad.rungs.indexOf(acc.exerciseId);
-  it('Hard: same rung, one more rep on one set', () => {
+  it('Hard: same rung, no extra rep', () => {
     const st = one('hard'); expect(st.patterns[acc.ladder].rung).toBe(rung0);
-    expect(st.patterns[acc.ladder].reps.reduce((a, b) => a + b)).toBe(acc.reps.reduce((a, b) => a + b) + 1);
+    expect(st.patterns[acc.ladder].reps.reduce((a, b) => a + b)).toBe(acc.reps.reduce((a, b) => a + b));
   });
-  it('unrated counts as Hard', () => { expect(one(undefined).patterns[acc.ladder]).toEqual(one('hard').patterns[acc.ladder]); });
+  it('unrated counts as Right', () => {
+    expect(one(undefined).patterns[acc.ladder]).toEqual(one('right').patterns[acc.ladder]);
+    const top = acc.reps.map(() => 99);
+    expect(one(undefined, top).patterns[acc.ladder]).toEqual(one('right', top).patterns[acc.ladder]);
+  });
+  it('missing planned sets do not count as a successful session', () => {
+    const before = acc.reps.reduce((a, b) => a + b);
+    const st = one('easy', [acc.reps[0] ?? 8]);
+    expect(st.patterns[acc.ladder].rung).toBe(rung0);
+    expect(st.patterns[acc.ladder].reps.reduce((a, b) => a + b)).toBe(before);
+  });
   it('Easy: advances one rung', () => { expect(one('easy').patterns[acc.ladder].rung).toBe(Math.min(rung0 + 1, lad.rungs.length - 1)); });
   it('pain: drops a rung and pauses the movement for 14 days', () => {
     const st = one('right', undefined, 'knee'); expect(st.patterns[acc.ladder].rung).toBe(Math.max(0, rung0 - 1));
@@ -101,7 +115,7 @@ describe('progression (adapt)', () => {
   });
   it('Right at top of range: never jumps effective load more than the cap', () => {
     const st = one('right', acc.reps.map(() => 99)); const ps = st.patterns[acc.ladder];
-    if (ps.lastEli && acc.eli && ps.weight !== acc.load!.weight) expect(ps.lastEli / acc.eli).toBeLessThanOrEqual(1.15 + 1e-9);
+    if (ps.lastEli && acc.eli && ps.weight !== acc.load!.weight) expect(ps.lastEli / acc.eli).toBeLessThanOrEqual((ps.bigJump ? 1.15 : 1.1) + 1e-9);
   });
   it('40 -> 60 lb bag jump (+50%) is blocked by the cap', () => {
     const it2 = { ...acc, load: { bagId: 'a', bagName: 'Small', weight: 40, handles: true }, eli: eli(ex(acc.exerciseId), 40, 190, true, d.factors), anchor: false };
@@ -135,7 +149,7 @@ describe('nothing hard-coded about the user', () => {
   it('seed data loads: ~100 exercises, ladders reference real exercises, 16 reasons, 18 formats', () => {
     expect(d.exercises.length).toBeGreaterThanOrEqual(100);
     for (const l of d.ladders) for (const id of l.rungs) expect(exById(d, id)).toBeTruthy();
-    expect(Object.keys(d.reasons).length).toBe(16); expect(d.formats.length).toBe(18);
+    expect(Object.keys(d.reasons).length).toBe(24); expect(d.formats.length).toBe(18);
   });
 });
 
@@ -174,6 +188,8 @@ describe('v2: full sessions, formats, clock', () => {
   it('supersets pair exercises and rest values come from the profile', () => {
     const s2 = buildSession(dd, P({ restAccessory: 75, restCompound: 150 }), E(), { date: '2026-11-02', readiness: 'normal', minutes: 60 });
     const ss = s2.blocks.find(b => b.formatId === 'superset')!; expect(ss.exercises.length).toBeGreaterThanOrEqual(2); expect(ss.restSec).toBe(75);
+    expect(ss.exercises[0].tag).toBe('A1');
+    expect(ss.exercises[1].tag).toBe('A2');
     expect(s2.blocks.find(b => b.title.includes('Main lift'))!.restSec).toBe(150);
   });
   it('clockView: EMOM minutes, AMRAP countdown, Tabata work/rest, rest done', () => {

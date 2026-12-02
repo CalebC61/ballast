@@ -1,32 +1,29 @@
-# React + TypeScript + Vite
+# Ballast
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Ballast is a personal sandbag and functional-training app. It builds the session, snaps the load to bags you actually own, and progresses from how the work felt. Runs, jogs, rucks, carries and interval pieces sit next to the lifting.
 
-Currently, two official plugins are available:
+It is a phone-first PWA: React, Vite and TypeScript, with everything stored in `localStorage` on the device. There is no account and no server.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Train
 
-## React Compiler
+The Train tab shows the week, the next session and a couple of alternatives. Generate a session from the program, log cardio or a ruck (GPS while the app is open, or type the distance), or build a workout by hand.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+During a workout you log sets, rest with a timer, replace or remove a move, then save. Unfinished sets are left out. Easy / Right / Hard still feeds the progression engine.
 
-## Expanding the Oxlint configuration
+## Also on the phone
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+- **Progress** — week, level, streak, sets by muscle, latest sessions including cardio
+- **Feed** — your own sessions. Friends and groups are not wired up
+- **Library** — the exercise list, the two programs, and workouts you save
+- **Profile** — body weight, units, sandbags, kettlebells, training settings, rest notifications, JSON backup and CSV log
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+## Scripts
+
+```bash
+npm install
+npm test
+npm run dev
+npm run build
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+GitHub Pages builds on pull requests and deploys only when `main` is updated, so a review build does not replace the live site.
