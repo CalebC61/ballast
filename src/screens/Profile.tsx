@@ -487,7 +487,7 @@ function parseCsvLog(text: string, programId: string): LogEntry[] {
     groups.set(key, g);
   }
   for (const g of groups.values()) {
-    const session: Session = { kind: 'full', blocks: [], date: g.date, dayName: g.title, programId, blockName: 'Imported', week: 1, deload: false, readiness: 'normal', minutes: g.minutes || 30, items: g.items, why: 'Imported from a spreadsheet.', reasons: [] };
+    const session: Session = { kind: 'full', blocks: [], date: g.date, dayName: g.title, nameLocked: true, programId, blockName: 'Imported', week: 1, deload: false, readiness: 'normal', minutes: g.minutes || 30, items: g.items, why: 'Imported from a spreadsheet.', reasons: [] };
     out.push({ id: newId(), date: g.date, kind: 'session', title: g.title, session, results: g.results, note: g.note, seconds: (g.minutes || 0) * 60 });
   }
   return out;

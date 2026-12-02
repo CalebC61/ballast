@@ -214,7 +214,7 @@ textarea { min-height: 72px; resize: vertical; }
 .hero.rest { min-width: 68%; }
 .hero.feature .hero-media { min-height: 220px; background-size: cover; background-position: center; position: relative; display: flex; align-items: flex-end; }
 .hero-copy { position: relative; z-index: 1; padding: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-.hero-copy h2 { margin: 0; }
+.hero-copy h2 { margin: 0; max-width: 100%; font-size: 28px; line-height: 1.15; white-space: normal; overflow: visible; overflow-wrap: break-word; }
 .hero-copy .startbtn { min-width: 120px; }
 .summarycard { margin-top: 8px; }
 .highlight { font-size: 18px; font-weight: 700; margin: 8px 0; }

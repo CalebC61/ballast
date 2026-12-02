@@ -755,8 +755,10 @@ export function sessionFromPicks(d: Data, p: Profile, st: AppState, date: string
     }], it.anchor ? restC : restA));
   });
   blocks.push({ id: 'cooldown', kind: 'cooldown', title: 'Cool-down', formatId: 'flow', formatName: 'Cool-down', summary: '3 min easy', howTo: ['Walk easy until your breathing settles.', 'Rate what you lifted, then save the workout.'], clock: { mode: 'countup', minutes: 3 }, exercises: [] });
-  const draft = { kind: 'full' as const, blocks, date, dayName: name || 'Custom', programId: p.programId, blockName: 'Custom', week: 1, deload: false, readiness: 'normal' as const, minutes: p.sessionMinutes || 30, items, why: '', reasons: [] as string[] };
+  const draft = { kind: 'full' as const, blocks, date, dayName: name || 'Custom', nameLocked: true, programId: p.programId, blockName: 'Custom', week: 1, deload: false, readiness: 'normal' as const, minutes: p.sessionMinutes || 30, items, why: '', reasons: [] as string[] };
   const fitted = ensureWarmup(d, p, fitToDuration(draft, p.sessionMinutes || draft.minutes));
+  fitted.dayName = name || 'Custom';
+  fitted.nameLocked = true;
   fitted.why = coachNote(fitted, st);
   return fitted;
 }

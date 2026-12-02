@@ -443,9 +443,10 @@ test('reorder keeps a finished day and moves an open workout', async ({ page }) 
 test('regenerate week changes open days and the day menu changes one day', async ({ page }) => {
   const snap = () => page.evaluate(() => {
     const week = JSON.parse(localStorage.getItem('ballast.week') || 'null');
-    return week.days.map((d: { date: string; rest: boolean; session?: { items: { exerciseId: string }[] } }) => ({
+    return week.days.map((d: { date: string; rest: boolean; type: string; session?: { dayName?: string; items: { exerciseId: string }[] } }) => ({
       date: d.date,
       rest: d.rest,
+      name: d.session?.dayName ?? d.type,
       key: d.session?.items?.map(i => i.exerciseId).join('|') ?? '',
     }));
   });
@@ -458,6 +459,16 @@ test('regenerate week changes open days and the day menu changes one day', async
   const after = await snap();
   expect(after.map(d => d.date).join()).toBe(before.map(d => d.date).join());
   expect(after.some((d, i) => d.key && d.key !== before[i].key)).toBe(true);
+  expect(after.some((d, i) => d.key && d.key !== before[i].key && d.name !== before[i].name)).toBe(true);
+  expect(after.filter(d => !d.rest).every(d => d.name.length <= 18 && !d.name.includes('+'))).toBe(true);
+  for (const title of await page.locator('.hero-copy h2').all()) {
+    const box = await title.evaluate(el => {
+      const style = getComputedStyle(el);
+      return { scroll: el.scrollWidth, client: el.clientWidth, clamp: style.getPropertyValue('-webkit-line-clamp') };
+    });
+    expect(box.scroll).toBeLessThanOrEqual(box.client + 1);
+    expect(box.clamp === '' || box.clamp === 'none').toBe(true);
+  }
   const target = after.find(d => d.key);
   expect(target).toBeTruthy();
   const mid = await snap();

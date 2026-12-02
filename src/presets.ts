@@ -157,5 +157,6 @@ export function buildPreset(d: Data, p: Profile, st: AppState, o: { id: PresetId
   }, st);
   if (!made) throw new Error('Could not build that preset');
   made.dayName = preset.label;
+  made.nameLocked = true;
   return made;
 }

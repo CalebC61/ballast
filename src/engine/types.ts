@@ -48,7 +48,7 @@ export interface ClockCfg { mode: ClockMode; minutes: number; window?: number; w
 export interface BlockExercise { exerciseId: string; name: string; sets: number; reps: number[]; dose: 'reps' | 'time' | 'distance'; amount?: number | string; load?: Load; setWeights?: number[]; cue: string; itemIdx?: number; tag?: string }
 export interface WorkoutBlock { id: string; kind: 'warmup' | 'main' | 'finisher' | 'cooldown'; title: string; formatId: string; formatName: string; summary: string; howTo: string[]; clock: ClockCfg; restSec?: number; rounds?: number; exercises: BlockExercise[] }
 export type SessionKind = 'full' | 'wod';
-export interface Session { kind?: SessionKind; code?: SessionCode; blocks: WorkoutBlock[]; date: string; dayName: string; programId: string; blockName: string; week: number; deload: boolean; readiness: Readiness; minutes: number; items: SessionItem[]; finisher?: Finisher; why: string; reasons: string[]; cardio?: CardioPlan }
+export interface Session { kind?: SessionKind; code?: SessionCode; blocks: WorkoutBlock[]; date: string; dayName: string; nameLocked?: boolean; programId: string; blockName: string; week: number; deload: boolean; readiness: Readiness; minutes: number; items: SessionItem[]; finisher?: Finisher; why: string; reasons: string[]; cardio?: CardioPlan }
 export interface CardioPlan { kind: 'run' | 'ruck' | 'walk'; mode: 'steady' | 'intervals' | 'runwalk' | 'sim'; minutes: number; meters?: number; loadLb?: number; paceTarget?: string; reps?: { workSec?: number; workM?: number; restSec: number; n: number }; cues: string[] }
 export interface ItemResult { exerciseId: string; ladder: string; repsDone: number[]; rating?: Rating; pain?: string; deload?: boolean }
 export interface LogEntry {

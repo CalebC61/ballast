@@ -3,6 +3,7 @@ import { buildBlocks, describeFormat } from './blocks';
 import { legCutFraction, LEG_PATTERNS } from '../crosstalk';
 import { fitSession } from './time';
 import { coachNote } from './coach';
+import { workoutName } from '../names';
 import { intensityOf, scaledSets } from '../readiness';
 import { addDays, daysBetween, eli, exById, hashSeed, ownedEquipment, rng, snapToBag } from './core';
 import { getProgram, programPosition, weekStart } from './program';
@@ -193,6 +194,7 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
     b.howTo = info.howTo;
   }
   for (const b of fitted.blocks) for (const ex of b.exercises) ex.load = ownedOrNone(p, ex.load);
+  if (!fitted.nameLocked) fitted.dayName = workoutName(fitted, o.seed ?? 0, prog.id);
   fitted.why = coachNote(fitted, st);
   return ensureWarmup(d, p, fitted);
 }

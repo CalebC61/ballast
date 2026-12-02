@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from '../ctx';
-import { DATA, buildSession, exById, weekStart } from '../engine';
+import { DATA, buildSession, exById, weekStart, type LogEntry } from '../engine';
 import { IconDots, IconGenerate, IconPlus, IconProfile, IconRuck, IconRun, IconShare, IconTimer, Mark } from '../icons';
 import { countWork, loggedBlurb, muscleLine, readinessScore } from '../plan';
 import { MoveThumb, moveClip } from '../move';
@@ -11,6 +11,7 @@ import { readSettings } from '../settings';
 import { TIMING } from '../timing';
 import { today as todayDate } from '../today';
 import { dayTile } from '../logbook';
+import { dayHeading, workoutName } from '../names';
 import { buildWeek, legWarning, loggedDates, moveOpenDay, preferredTypesOf, regenerateDay, regenerateRemaining, regenerateWeek, resizeDay, skipDay, settingsKey, workoutShareText, typeLabel, type WeekDayPlan, type WeekPlan } from '../week';
 const DAY = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 const CARDIO_DAY = new Set(['run', 'jog', 'ruck', 'intervals', 'hiit']);
@@ -23,7 +24,7 @@ function focusDay(week: WeekPlan, date: string, logs: number) {
   return pick ? week.days.indexOf(pick) : todayI;
 }
 
-function plannedLog(state: { log: { id: string; date: string; kind?: string; seconds?: number }[] }, date: string) {
+function plannedLog(state: { log: LogEntry[] }, date: string) {
   return state.log.find(l => l.date.slice(0, 10) === date && l.kind === 'session' && (l.seconds == null || l.seconds >= 60));
 }
 
@@ -133,7 +134,7 @@ export function Train() {
     const types = preferredTypesOf(profile);
     const next = types[(types.indexOf(d.type) + 1 + types.length) % types.length];
     const session = next === 'run' || next === 'jog' || next === 'ruck' ? undefined : buildSession(DATA, profile, state, { date: d.date, readiness: 'normal', minutes: settings.sessionMinutes, kind: next === 'strength' ? 'full' : 'wod', formatId: next === 'strength' ? undefined : next });
-    if (session && next !== 'strength') { const label = typeLabel(next); session.dayName = label; }
+    if (session && !session.nameLocked) session.dayName = workoutName(session, Date.now(), profile.programId);
     setWeek({ ...week, days: week.days.map(x => x.date === d.date ? { ...x, type: next, session, minutes: session?.minutes ?? settings.sessionMinutes } : x) });
     toast({ text: `Switched to ${typeLabel(next)}` });
   }
@@ -146,7 +147,7 @@ export function Train() {
 
   async function shareDay(d: WeekDayPlan) {
     const text = workoutShareText(d);
-    const title = d.session?.dayName ?? typeLabel(d.type);
+    const title = dayHeading(d, profile.programId);
     if (navigator.share) {
       try { await navigator.share({ title, text }); setDayMenu(null); return; } catch { setDayMenu(null); return; }
     }
@@ -188,7 +189,8 @@ export function Train() {
           const work = d.session ? countWork(d.session) : null;
           const started = !!today?.startedAt && today.session.date === d.date;
           const clip = moveClip(anchor?.exerciseId);
-          const title = d.rest ? 'Rest' : d.session?.dayName ?? typeLabel(d.type);
+          const saved = plannedLog(state, d.date);
+          const title = logged && saved ? (saved.title || saved.session?.dayName || dayHeading(d, profile.programId)) : dayHeading(d, profile.programId);
           return (
             <div key={d.date} className={`hero ${d.rest ? 'rest' : 'feature'}`} data-testid={`day-${d.date}`} data-type={d.type} data-rest={d.rest ? '1' : undefined} role="button" tabIndex={d.rest ? -1 : 0}
               onPointerDown={e => { if ((e.target as HTMLElement).closest('.tilemenu, .startbtn')) return; (e.currentTarget as HTMLDivElement).dataset.x = String(e.clientX); (e.currentTarget as HTMLDivElement).dataset.moved = ''; }}
@@ -250,7 +252,7 @@ export function Train() {
             const locked = doneSet.has(d.date);
             return (
               <div key={d.date} className="opt" data-testid={locked ? `reorder-locked-${d.date}` : `reorder-${d.date}`}>
-                <span className="mid"><b>{DAY[d.weekday]}</b><span className="small muted">{locked ? 'Finished' : d.session?.dayName ?? typeLabel(d.type)}</span></span>
+                <span className="mid"><b>{DAY[d.weekday]}</b><span className="small muted">{locked ? 'Finished' : dayHeading(d, profile.programId)}</span></span>
                 {!locked && d.date >= date && (
                   <span className="row">
                     <button className="iconbtn" data-testid={`move-up-${d.date}`} aria-label={`Move ${DAY[d.weekday]} earlier`} onClick={() => { const next = moveOpenDay(week, d.date, -1, doneSet); setWeek(next.week); if (next.warning) toast({ text: next.warning }); }}>↑</button>
