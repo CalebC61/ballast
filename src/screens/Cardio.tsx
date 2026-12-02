@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../ctx';
 import { ClockFace } from '../ClockFace';
+import { rememberHealth } from '../health-connect';
 import { clockFor, fmtClock, type LogEntry } from '../engine';
 import { IconBack } from '../icons';
 import { cardioDose } from '../crosstalk';
@@ -131,6 +132,7 @@ export function Cardio() {
       offplan: { type: LABEL[run.kind], minutes, effort: run.effort, distanceM: shown, ruck: run.kind === 'ruck' ? run.ruck : undefined, kcal },
     };
     setState(s => ({ ...s, log: [...s.log, entry] }));
+    rememberHealth((savedId, health) => setState(s => ({ ...s, log: s.log.map(l => l.id === savedId ? { ...l, health } : l) })), entry, profile);
     setRun(null);
     clock.clear();
     toast({ text: `${LABEL[run.kind]} saved` });

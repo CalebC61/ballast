@@ -6,6 +6,7 @@ export type Screen =
   | { name: 'feed' }
   | { name: 'library'; sheet?: boolean }
   | { name: 'profile'; section?: 'training' | 'gear' | 'data' | 'equipment' }
+  | { name: 'privacy' }
   | { name: 'overview'; menu?: boolean }
   | { name: 'active'; warn?: boolean }
   | { name: 'logging'; focus?: 'rest' | 'loads' }
@@ -36,6 +37,7 @@ export function fromHash(raw: string): Screen {
     case 'profile-gear': return { name: 'profile', section: 'gear' };
     case 'profile-data': return { name: 'profile', section: 'data' };
     case 'profile-equipment': return { name: 'profile', section: 'equipment' };
+    case 'privacy': return { name: 'privacy' };
     case 'overview': return { name: 'overview' };
     case 'menu': return { name: 'overview', menu: true };
     case 'active': return { name: 'active' };
@@ -70,6 +72,7 @@ export function toHash(s: Screen): string {
     case 'train': return s.sheet ? '#add' : '#train';
     case 'library': return s.sheet ? '#library-new' : '#library';
     case 'profile': return s.section ? `#profile-${s.section}` : '#profile';
+    case 'privacy': return '#privacy';
     case 'overview': return s.menu ? '#menu' : '#overview';
     case 'active': return s.warn ? '#finish' : '#active';
     case 'logging': return s.focus === 'rest' ? '#rest' : s.focus === 'loads' ? '#loads' : '#logging';

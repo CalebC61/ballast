@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AUTO_KEY, backupStamp, buildBackup, parseBackup, readMeta, writeMeta } from '../backup';
 import { AccountCard } from '../cloud';
+import { HealthConnectRow } from '../health-connect';
 import { useApp } from '../ctx';
 import { DATA, type Bag, type LogEntry, type Profile, type Session, type SessionItem } from '../engine';
 import { IconBack, Mark } from '../icons';
@@ -85,6 +86,7 @@ export function Profile() {
         </div>
       </div>
       <AccountCard />
+      <HealthConnectRow />
       <div className="field">Units
         <div className="seg">{(['lb', 'kg'] as const).map(u => <button key={u} className={profile.units === u ? 'on' : ''} onClick={() => {
           if (profile.units === u) return;

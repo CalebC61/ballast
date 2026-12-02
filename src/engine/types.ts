@@ -55,6 +55,8 @@ export interface LogEntry {
   id: string; date: string; kind: 'session' | 'offplan'; session?: Session; results?: ItemResult[]; note?: string;
   offplan?: { type: string; minutes: number; effort: 'low' | 'moderate' | 'hard'; distanceM?: number; ruck?: number; kcal?: number };
   finisherScore?: string; title?: string; volume?: number; kcal?: number; xp?: number; seconds?: number; sets?: number; distanceM?: number; liked?: boolean; photo?: string;
+  /** Health Connect record ids for this workout, so a delete can remove the same session. */
+  health?: { sessionId: string; distanceId?: string; caloriesId?: string; start?: string; end?: string };
 }
 export interface SavedWorkout { id: string; name: string; exerciseIds: string[]; created: string }
 export interface WeightPoint { date: string; weight: number }

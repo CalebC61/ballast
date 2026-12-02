@@ -174,7 +174,7 @@ input.checky, input[type="checkbox"] { width: 44px; height: 44px; }
 }
 .handle { width: 40px; height: 4px; border-radius: 4px; background: #3a3a3e; margin: 6px auto 12px; }
 .sheet h2 { margin: 0 0 8px; font-size: 22px; }
-button.item, a.item {
+button.item, a.item, .healthrow {
   width: 100%; display: flex; gap: 12px; align-items: center; text-align: left; background: transparent; border: 0;
   color: inherit; padding: 12px 0; border-top: 1px solid #26262a; text-decoration: none;
 }

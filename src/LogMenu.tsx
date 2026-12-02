@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApp } from './ctx';
 import { IconDots } from './icons';
+import { forgetWorkout, rememberHealth } from './health-connect';
 import { deleteLoggedWorkout } from './logbook';
 import { ConfirmDialog, Sheet } from './ui';
 
@@ -28,10 +29,18 @@ export function LogMenu({ id, title, onDeleted }: { id: string; title: string; o
           onCancel={() => setAsk(false)}
           onConfirm={() => {
             const previous = state;
+            const entry = previous.log.find(item => item.id === id);
             setState(deleteLoggedWorkout(profile, previous, id));
+            void forgetWorkout(entry?.health);
             setAsk(false);
             onDeleted?.();
-            toast({ text: 'Workout deleted', undo: () => setState(previous) });
+            toast({
+              text: 'Workout deleted',
+              undo: () => {
+                setState(previous);
+                if (entry) rememberHealth((savedId, health) => setState(s => ({ ...s, log: s.log.map(l => l.id === savedId ? { ...l, health } : l) })), entry, profile);
+              },
+            });
           }}
         />
       )}
