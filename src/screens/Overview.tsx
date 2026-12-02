@@ -113,9 +113,9 @@ export function Overview() {
                         window.addEventListener('pointermove', moveEv);
                         window.addEventListener('pointerup', up);
                       }}>⋮⋮</button>
-                    <MoveThumb exerciseId={ex.exerciseId} pattern={pat} name={ex.name} size={48} />
+                    <MoveThumb exerciseId={ex.exerciseId} pattern={pat} name={ex.name} size={32} />
                     <button className="mid" data-testid="exercise-open" onClick={() => { setToday(t => t ? { ...t, openKey: `${block.id}:${ei}` } : t); go({ name: 'logging' }); }}>
-                      <b>{ex.name}</b>
+                      <b className="ename" data-testid="move-name">{ex.name}</b>
                       <div className="small muted">{item?.reasons.includes('TEMPO') ? 'Slow tempo' : ''}{item?.reasons.includes('LEGS_EASY') ? ' Easier today' : ''} {rising && <IconUp />}</div>
                     </button>
                     <Rx ex={ex} units={profile.units} hideSets={part.metcon} />

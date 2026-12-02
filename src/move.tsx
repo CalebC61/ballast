@@ -63,15 +63,15 @@ export function ExerciseLine({
 }) {
   return (
     <div className="exrow" data-testid={testId}>
-      <MoveThumb exerciseId={exerciseId} name={name} pattern={pattern} size={48} />
+      <MoveThumb exerciseId={exerciseId} name={name} pattern={pattern} size={32} />
       {onOpen ? (
         <button className="mid" data-testid="exercise-open" onClick={onOpen}>
-          <b className="ename">{name}</b>
+          <b className="ename" data-testid="move-name">{name}</b>
           {detail && <div className="small muted dose">{detail}</div>}
         </button>
       ) : (
         <div className="mid">
-          <b className="ename">{name}</b>
+          <b className="ename" data-testid="move-name">{name}</b>
           {detail && <div className="small muted dose">{detail}</div>}
         </div>
       )}

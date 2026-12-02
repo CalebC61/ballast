@@ -549,3 +549,88 @@ test('the workout is still there after a reload', async ({ page }) => {
   const after = await page.evaluate(() => JSON.parse(localStorage.getItem('ballast.today') || '{}').startedAt);
   expect(after).toBe(started);
 });
+
+test('long exercise names wrap in full on a narrow phone', async ({ page }) => {
+  const load = { bagId: 'a', bagName: 'Sandbag', weight: 50, handles: true };
+  const moves = [
+    ['clean_thruster_toss_complex', 'Sandbag Clean-Thruster-Toss Complex'],
+    ['front_loaded_reverse_lunge', 'Sandbag Front-Loaded Reverse Lunge'],
+    ['half_kneeling_shoulder', 'Sandbag Half-Kneeling Shouldering'],
+    ['sled_style_backward_drag', 'Sandbag Sled-Style Backward Drag'],
+  ] as const;
+  const exercise = (id: string, name: string) => ({ exerciseId: id, name, sets: 3, reps: [8, 7, 6], dose: 'reps', load, cue: 'Move.' });
+  const session = {
+    kind: 'full', date: '2026-12-01', dayName: 'Names', programId: 'hybrid', blockName: 'Test', week: 1, deload: false,
+    readiness: 'normal', minutes: 45, why: 'Long names have to fit the row.', reasons: [],
+    items: moves.map(([id, name]) => ({ slot: 'primary', exerciseId: id, name, ladder: 'squat', sets: 3, reps: [8, 7, 6], dose: 'reps', load, reasons: [], anchor: false })),
+    blocks: [{
+      id: 'pair', kind: 'main', title: 'Superset', formatId: 'superset', formatName: 'Superset', summary: 'pair', howTo: ['Pair'],
+      clock: { mode: 'rest', minutes: 2 }, restSec: 90, rounds: 3,
+      exercises: moves.map(([id, name]) => exercise(id, name)),
+    }],
+  };
+  const assertNames = async (expected?: string[]) => {
+    const rows = page.getByTestId('move-name');
+    const count = await rows.count();
+    expect(count).toBeGreaterThan(0);
+    const seen: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const box = await rows.nth(i).evaluate(el => {
+        const style = getComputedStyle(el);
+        return {
+          scroll: el.scrollWidth,
+          client: el.clientWidth,
+          scrollH: el.scrollHeight,
+          clientH: el.clientHeight,
+          clamp: style.getPropertyValue('-webkit-line-clamp'),
+          overflow: style.overflow,
+          text: (el.textContent ?? '').trim(),
+        };
+      });
+      expect(box.scroll, box.text).toBeLessThanOrEqual(box.client + 1);
+      expect(box.scrollH, box.text).toBeLessThanOrEqual(box.clientH + 1);
+      expect(box.clamp === '' || box.clamp === 'none' || box.clamp === 'unset' || box.clamp === '0', `${box.text} clamp=${box.clamp}`).toBe(true);
+      expect(box.text.includes('…') || box.text.endsWith('...'), box.text).toBe(false);
+      seen.push(box.text);
+    }
+    if (expected) {
+      for (const name of expected) expect(seen, seen.join(' | ')).toContain(name);
+    }
+  };
+  await page.evaluate(body => {
+    localStorage.setItem('ballast.today', JSON.stringify({ session: body, plan: body, results: {}, extraExclude: [], readiness: 'normal', minutes: 45, marks: {}, place: 'overview', origin: 'built' }));
+    location.assign('/?names=1#overview');
+  }, session);
+  const later = page.getByTestId('backup-later');
+  if (await later.isVisible().catch(() => false)) await later.click();
+  await expect(page.getByTestId('move-name').first()).toBeVisible();
+  const expected = moves.map(([, name]) => name);
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await assertNames(expected);
+    const indented = page.locator('.linkrest [data-testid="move-name"]');
+    expect(await indented.count()).toBeGreaterThanOrEqual(3);
+    const narrow = await indented.first().evaluate(el => el.clientWidth);
+    expect(narrow).toBeGreaterThan(90);
+  }
+  await page.getByRole('button', { name: 'Options for Sandbag Clean-Thruster-Toss Complex' }).click();
+  await page.getByRole('button', { name: 'Replace exercise' }).click();
+  await expect(page.getByRole('heading', { name: /Replace/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Muscle', exact: true }).click();
+  await page.getByPlaceholder('Search moves').fill('Sandbag Cossack');
+  await expect(page.getByTestId('move-name')).toHaveText('Sandbag Cossack Squat (Bear Hug)');
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await assertNames(['Sandbag Cossack Squat (Bear Hug)']);
+  }
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByTestId('start-workout').click();
+  await leaveWarmup(page);
+  await expect(page.getByTestId('move-name').first()).toBeVisible();
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await assertNames(expected);
+    const indented = page.locator('.linkrest [data-testid="move-name"]');
+    expect(await indented.count()).toBeGreaterThanOrEqual(3);
+  }
+});

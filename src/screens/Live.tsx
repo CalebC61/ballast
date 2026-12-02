@@ -587,8 +587,8 @@ export function Replace() {
             });
             back();
           }}>
-            <MoveThumb exerciseId={e.id} name={e.name} pattern={e.pattern} size={44} />
-            <div className="mid"><b className="ename">{e.name}</b><div className="small muted">{e.pattern}{pr.load ? ` · ${pr.load.weight} ${profile.units}` : ''}</div></div>
+            <MoveThumb exerciseId={e.id} name={e.name} pattern={e.pattern} size={32} />
+            <div className="mid"><b className="ename" data-testid="move-name">{e.name}</b><div className="small muted">{e.pattern}{pr.load ? ` · ${pr.load.weight} ${profile.units}` : ''}</div></div>
           </button>
         );
       })}
