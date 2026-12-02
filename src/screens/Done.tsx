@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useApp } from '../ctx';
-import { DATA, adapt, elapsedSeconds, metconScore, type LogEntry, type Rating } from '../engine';
+import { DATA, adapt, applyBlockBoundary, elapsedSeconds, metconScore, weeklyAdjust, type LogEntry, type Rating } from '../engine';
 import { IconBack, Mark } from '../icons';
-import { fmtElapsed, friendlyDate, hms, kcalFor, loggedReps, resultsFrom, tally, xpFor } from '../plan';
+import { clampSessionDate, fmtElapsed, friendlyDate, hms, kcalFor, loggedReps, resultsFrom, tally, xpFor } from '../plan';
 import { applyOverallEffort, countsAsTraining } from '../track';
 import { newId, today as todayDate } from '../today';
 
@@ -14,7 +14,7 @@ export function Save() {
     return Math.max(1, Math.round(elapsedSeconds(today.startedAt, Date.now(), today.sessionPauseAt ?? null, today.sessionPausedAcc ?? 0) / 60));
   });
   const [editedTime, setEditedTime] = useState(false);
-  const [date, setDate] = useState(today?.session.date ?? todayDate());
+  const [date, setDate] = useState(() => clampSessionDate(today?.session.date, todayDate()));
   const [fav, setFav] = useState(false);
   const [effort, setEffort] = useState<Rating>('right');
   const [confirmEmpty, setConfirmEmpty] = useState(false);
@@ -41,7 +41,7 @@ export function Save() {
       id, date, kind: 'session', session, results, title: session.dayName, volume: stats.volume, kcal, xp, seconds, sets: Math.max(stats.logged, clock.rounds || today!.rounds || 0),
       finisherScore: score, note: note || undefined,
     };
-    const adapted = adapt(DATA, profile, state, session, results);
+    const adapted = weeklyAdjust(applyBlockBoundary(DATA, profile, adapt(DATA, profile, state, session, results), date), date);
     const workouts = fav
       ? [...(adapted.workouts ?? []), { id: newId(), name: session.dayName, exerciseIds: session.items.map(i => i.exerciseId), created: date }]
       : adapted.workouts;
@@ -141,6 +141,7 @@ export function Summary() {
       {entry.distanceM ? <p className="meta">{(entry.distanceM / (profile.units === 'kg' ? 1000 : 1609.344)).toFixed(2)} {profile.units === 'kg' ? 'km' : 'mi'}{entry.offplan?.ruck ? ` · ruck ${entry.offplan.ruck} ${profile.units}` : ''}</p> : null}
       {entry.photo && <img className="shot" alt="" src={entry.photo} />}
       <label className="chip" style={{ display: 'inline-block', marginTop: 8 }}>Add photo<input hidden type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) addPhoto(f); }} /></label>
+      {entry.session?.finisher && <p className="note">Finisher · {entry.session.finisher.formatId} · {entry.session.finisher.minutes} min</p>}
       {loggedRows.length > 0 && <div className="h3">Exercises</div>}
       {loggedRows.map(row => (
         <div key={row.id} className="between" style={{ padding: '8px 0', borderTop: '1px solid #222' }}><b className="ename">{row.name}</b><span className="muted">{row.line}</span></div>

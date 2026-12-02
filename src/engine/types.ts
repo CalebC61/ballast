@@ -45,7 +45,7 @@ export interface SessionItem {
 export interface Finisher { formatId: string; minutes: number; items: { exerciseId: string; name: string; amount: string; load?: Load }[] }
 export type ClockMode = 'rest' | 'emom' | 'amrap' | 'fortime' | 'tabata' | 'countup' | 'interval' | 'steady';
 export interface ClockCfg { mode: ClockMode; minutes: number; window?: number; work?: number; rest?: number; rounds?: number; ready?: number; names?: string[] }
-export interface BlockExercise { exerciseId: string; name: string; sets: number; reps: number[]; dose: 'reps' | 'time' | 'distance'; amount?: number | string; load?: Load; cue: string; itemIdx?: number; tag?: string }
+export interface BlockExercise { exerciseId: string; name: string; sets: number; reps: number[]; dose: 'reps' | 'time' | 'distance'; amount?: number | string; load?: Load; setWeights?: number[]; cue: string; itemIdx?: number; tag?: string }
 export interface WorkoutBlock { id: string; kind: 'warmup' | 'main' | 'finisher' | 'cooldown'; title: string; formatId: string; formatName: string; summary: string; howTo: string[]; clock: ClockCfg; restSec?: number; rounds?: number; exercises: BlockExercise[] }
 export type SessionKind = 'full' | 'wod';
 export interface Session { kind?: SessionKind; code?: SessionCode; blocks: WorkoutBlock[]; date: string; dayName: string; programId: string; blockName: string; week: number; deload: boolean; readiness: Readiness; minutes: number; items: SessionItem[]; finisher?: Finisher; why: string; reasons: string[]; cardio?: CardioPlan }

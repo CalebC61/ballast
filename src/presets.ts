@@ -39,32 +39,32 @@ function pick(d: Data, p: Profile, st: AppState, date: string, patterns: string[
   return chosen;
 }
 
-/** Keep the first lift alone, then pair the rest so a day stays within three parts. */
+/** Keep the first lift alone. Pair the rest, never more than two, and drop anything past three parts. */
 function shapeParts(session: Session) {
-  const mains = session.blocks.filter(b => b.kind === 'main');
-  if (mains.length <= 3) return;
-  const rest = mains.slice(1);
-  const groups: typeof mains = [];
+  const mains = () => session.blocks.filter(b => b.kind === 'main');
+  const rest = mains().slice(1);
   for (let i = 0; i < rest.length; i += 2) {
     const block = rest[i];
     const extra = rest[i + 1];
-    if (extra) {
-      block.exercises.push(...extra.exercises);
-      block.formatId = 'superset';
-      block.formatName = 'Superset';
-      session.blocks = session.blocks.filter(b => b !== extra);
+    if (!extra || block.exercises.length >= 2) continue;
+    const sets = Math.min(block.exercises[0]?.sets ?? 1, extra.exercises[0]?.sets ?? 1);
+    block.exercises.push(...extra.exercises.slice(0, 1));
+    for (const ex of block.exercises) {
+      ex.sets = sets;
+      ex.reps = ex.reps.slice(0, sets);
+      while (ex.reps.length < sets) ex.reps.push(ex.reps[ex.reps.length - 1] ?? 8);
     }
-    block.exercises.forEach((ex, n) => { ex.tag = block.exercises.length > 1 ? `A${n + 1}` : undefined; });
-    groups.push(block);
+    block.formatId = 'superset';
+    block.formatName = 'Superset';
+    session.blocks = session.blocks.filter(b => b !== extra);
   }
-  while (session.blocks.filter(b => b.kind === 'main').length > 3 && groups.length > 1) {
-    const tail = groups.pop()!;
-    const prev = groups[groups.length - 1];
-    prev.exercises.push(...tail.exercises);
-    prev.formatId = 'superset';
-    prev.formatName = 'Superset';
-    prev.exercises.forEach((ex, n) => { ex.tag = `A${n + 1}`; });
-    session.blocks = session.blocks.filter(b => b !== tail);
+  while (mains().length > 3) {
+    const last = mains().at(-1)!;
+    session.blocks = session.blocks.filter(b => b !== last);
+  }
+  for (const block of mains()) {
+    if (block.exercises.length > 2) block.exercises = block.exercises.slice(0, 2);
+    block.exercises.forEach((ex, n) => { ex.tag = block.exercises.length > 1 ? `A${n + 1}` : undefined; });
   }
 }
 

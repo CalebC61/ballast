@@ -100,8 +100,12 @@ export function countWork(session: Session) {
   return { exercises, warm, sets };
 }
 
-/** One muted line under a move: `4 × 10/9/8 · 60 lb`. */
+/** One muted line under a move: `4 × 10/9/8 · 60 lb`. A written amount wins over the raw reps. */
 export function doseLine(ex: { sets: number; reps: number[]; dose: string; amount?: number | string; load?: { weight: number } }, units: string) {
+  if (typeof ex.amount === 'string' && ex.amount.trim()) {
+    const parts = doseParts(ex);
+    return parts.load ? `${parts.work} · ${parts.load} ${units}` : parts.work;
+  }
   let work: string;
   if (ex.dose === 'distance') work = `${typeof ex.amount === 'number' ? ex.amount : 20} m`;
   else if (ex.dose === 'time') work = `${typeof ex.amount === 'number' ? ex.amount : 30} s`;
@@ -111,6 +115,12 @@ export function doseLine(ex: { sets: number; reps: number[]; dose: string; amoun
   }
   const body = ex.sets > 1 ? `${ex.sets} × ${work}` : work;
   return ex.load?.weight ? `${body} · ${ex.load.weight} ${units}` : body;
+}
+
+/** A workout opened early is saved on the day it was actually done. */
+export function clampSessionDate(planned: string | undefined, today: string) {
+  if (!planned || planned > today) return today;
+  return planned;
 }
 
 export function friendlyDate(iso: string) {
@@ -310,6 +320,7 @@ export function kcalFor(minutes: number, bodyweight: number, units: Units, kind:
 }
 
 export function xpFor(sets: number, volume: number, minutes: number) {
+  if (sets <= 0 && minutes <= 0) return 0;
   return Math.round(sets * 15 + volume / 80 + minutes);
 }
 
@@ -371,11 +382,10 @@ export function setsByMuscle(state: AppState, date: string) {
   for (const m of MUSCLE_ORDER) acc[m] = 0;
   for (const l of logsThisWeek(state, date)) {
     if (l.kind === 'offplan') { acc.Engine += 1; continue; }
-    for (const item of l.session?.items ?? []) {
-      const res = l.results?.find(r => r.exerciseId === item.exerciseId);
-      const sets = res?.repsDone?.length ?? 0;
-      if (!sets) continue;
-      const pat = exById(DATA, item.exerciseId)?.pattern ?? '';
+    const credited = (l.results ?? []).filter(r => (r.repsDone?.length ?? 0) > 0);
+    for (const res of credited.length ? credited : []) {
+      const sets = res.repsDone?.length ?? 0;
+      const pat = exById(DATA, res.exerciseId)?.pattern ?? '';
       for (const [m, w] of Object.entries(patternMuscles(pat))) acc[m] = (acc[m] ?? 0) + w * sets;
     }
   }
@@ -593,13 +603,16 @@ export function setBlockRest(session: Session, bi: number, sec: number): Session
   return s;
 }
 
-export function setExerciseWeight(session: Session, bi: number, ei: number, weight: number): Session {
+export function setExerciseWeight(session: Session, bi: number, ei: number, weight: number, index = 0): Session {
   const s = structuredClone(session);
   const ex = s.blocks[bi]?.exercises[ei];
   if (!ex) return s;
   const w = Math.max(0, Math.round(weight));
-  ex.load = ex.load ? { ...ex.load, weight: w } : (w ? { bagId: 'custom', bagName: 'Load', weight: w, handles: true } : undefined);
-  return reindex(s);
+  const weights = ex.setWeights?.length ? [...ex.setWeights] : Array.from({ length: ex.sets }, () => ex.load?.weight ?? 0);
+  while (weights.length < ex.sets) weights.push(ex.load?.weight ?? 0);
+  weights[index] = w;
+  ex.setWeights = weights;
+  return s;
 }
 
 export function setSetReps(session: Session, bi: number, ei: number, index: number, reps: number): Session {
@@ -766,6 +779,12 @@ export function loadChoices(p: Profile, needsHandles: boolean) {
     kind: (l.bagName === 'Kettlebell' ? 'kb' : 'bag') as 'bag' | 'kb',
     load: l,
   }));
+}
+
+/** Warm-up load is an owned weight under the working load, or an empty bag. */
+export function warmLoad(owned: number[], working: number, index: number) {
+  const below = owned.filter(w => w > 0 && w < working).sort((a, b) => a - b);
+  return below.length ? below[Math.min(index, below.length - 1)] : 0;
 }
 
 export function lighterLoad(p: Profile, needsHandles: boolean, weight: number) {

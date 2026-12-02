@@ -43,7 +43,8 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
   const r = rng(hashSeed(`${p.startDate}|${o.date}|${JSON.stringify(o.swaps ?? {})}|${(o.extraExclude ?? []).join()}${salt}`));
   const ws = weekStart(o.date);
   const doneThisWeek = st.log.filter(l => l.kind === 'session' && l.date >= ws && l.date < o.date).length;
-  const tmpl = prog.dayTemplates[doneThisWeek % prog.dayTemplates.length];
+  const dayIndex = Math.max(0, Math.round((Date.parse(o.date) - Date.parse(ws)) / 86400000));
+  const tmpl = prog.dayTemplates[(doneThisWeek + dayIndex) % prog.dayTemplates.length];
   const exclude = o.extraExclude ?? [];
   const used = new Set<string>(); const reasons: string[] = [];
   const cap = d.engine.eliCapPct;
@@ -70,6 +71,7 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
       }
       for (const id of candidates) {
         const ex = exById(d, id); if (!ex || used.has(id)) continue;
+        if (id === 'upright_row' && slot !== 'primary') continue;
         if (!isEligible(ex, p, st, o.date, o.readiness, exclude)) continue;
         used.add(id);
         const why: string[] = [];
@@ -103,6 +105,7 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
         if (ex.dose === 'distance') { amount = pattern === 'locomotion' ? 200 : 40; reps = Array(sets).fill(1); }
         if (ex.dose === 'time') { amount = 30; reps = Array(sets).fill(1); }
         if (slot === 'power') reps = Array(sets).fill(Math.min(5, lo));
+        if (pattern === 'core') { load = undefined; e = undefined; reps = Array(sets).fill(8); why.push('CORE_HOLD'); }
         return { slot, exerciseId: id, name: ex.name, ladder: lad.id, load, eli: e, sets, reps: reps.slice(0, sets), dose: ex.dose, amount, reasons: [...new Set(why)], anchor: isAnchor };
       }
     }
@@ -125,7 +128,8 @@ export function buildSession(d: Data, p: Profile, st: AppState, o: BuildOpts): S
   items.push(...shaped);
 
   if (kind === 'wod' && o.minutes >= 40 && !o.bare) {
-    const primers = o.minutes >= 80 ? ['squat', 'pull', 'hinge', 'core'] : o.minutes >= 55 ? ['squat', 'pull', 'hinge'] : ['squat', 'pull'];
+    const legsCut = legCutFraction(st, o.date) > 0;
+    const primers = (o.minutes >= 80 ? ['squat', 'pull', 'hinge', 'core'] : o.minutes >= 55 ? ['squat', 'pull', 'hinge'] : ['pull', 'hinge']).filter(p => !(legsCut && p === 'squat'));
     for (const pat of primers) {
       const it = pickFromPattern(pat, 'primer');
       if (!it) continue;

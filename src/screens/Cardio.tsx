@@ -12,7 +12,6 @@ import { runElapsed } from '../track';
 import { newId, today as todayDate, type RunKind } from '../today';
 import { useNow } from '../useNow';
 import { Discard } from './Discard';
-import { ConfirmDialog } from '../ui';
 
 const LABEL: Record<RunKind, string> = { run: 'Run', jog: 'Jog', ruck: 'Ruck', hiit: 'Intervals' };
 
@@ -34,9 +33,9 @@ function CardioPlan({ kind, date, format, setFormat, work, rest, rounds, setWork
     <div>
       <p className="note">Nothing starts until you press Start. GPS and the clock stay off on this screen.</p>
       <div className="stats">
-        <div className="stat"><span>Time</span><b>{clockMin} min</b></div>
-        <div className="stat"><span>Distance</span><b>{meters ? formatDist(meters, profile.units) : 'Open'}</b></div>
-        <div className="stat"><span>Pace</span><b style={{ fontSize: 16 }}>{pace}</b></div>
+        <div className="stat"><span>Time</span><b>{kind === 'hiit' ? `${Math.max(1, Math.round(rounds * (work + rest) / 60))} min` : `${clockMin} min`}</b></div>
+        {kind !== 'hiit' && <div className="stat"><span>Distance</span><b>{meters ? formatDist(meters, profile.units) : 'Open'}</b></div>}
+        {kind !== 'hiit' && <div className="stat"><span>Pace</span><b style={{ fontSize: 16 }}>{pace}</b></div>}
       </div>
       {kind === 'ruck' && <p className="note">Pack load about {Math.round(owned)} {profile.units}. That stays under a third of your bodyweight. Add distance before you add load.{rx.pack ? ' No bag you own is light enough, so use a pack.' : ''}</p>}
       {kind === 'hiit' && (
@@ -48,13 +47,13 @@ function CardioPlan({ kind, date, format, setFormat, work, rest, rounds, setWork
       )}
       {kind === 'hiit' && (
         <div className="card" data-testid="interval-editor">
-          <div className="between"><span>Work</span><b data-testid="interval-work">{work}s</b><button type="button" onClick={() => setWork(Math.max(10, work - 5))}>-</button><button type="button" onClick={() => setWork(work + 5)}>+</button></div>
-          <div className="between"><span>Rest</span><b data-testid="interval-rest">{rest}s</b><button type="button" onClick={() => setRest(Math.max(0, rest - 5))}>-</button><button type="button" onClick={() => setRest(rest + 5)}>+</button></div>
-          <div className="between"><span>Rounds</span><b data-testid="interval-rounds">{rounds}</b><button type="button" onClick={() => setRounds(Math.max(1, rounds - 1))}>-</button><button type="button" onClick={() => setRounds(rounds + 1)}>+</button></div>
+          <div className="between"><span>Work</span><b data-testid="interval-work">{work}s</b><button type="button" className="tap" onClick={() => setWork(Math.max(10, work - 5))}>-</button><button type="button" className="tap" onClick={() => setWork(work + 5)}>+</button></div>
+          <div className="between"><span>Rest</span><b data-testid="interval-rest">{rest}s</b><button type="button" className="tap" onClick={() => setRest(Math.max(0, rest - 5))}>-</button><button type="button" className="tap" onClick={() => setRest(rest + 5)}>+</button></div>
+          <div className="between"><span>Rounds</span><b data-testid="interval-rounds">{rounds}</b><button type="button" className="tap" onClick={() => setRounds(Math.max(1, rounds - 1))}>-</button><button type="button" className="tap" onClick={() => setRounds(rounds + 1)}>+</button></div>
         </div>
       )}
       {dose?.note && <p className="note">{dose.note}</p>}
-      <p className="note">Route: stay on a loop you know. Pause if you need to cross a road. The watch starts only from the button below.</p>
+      {kind !== 'hiit' && <p className="note">Route: stay on a loop you know. Pause if you need to cross a road. The watch starts only from the button below.</p>}
       <div className="dock">
         <button className="primary" data-testid="start-workout" onClick={onStart}>Start workout</button>
       </div>
@@ -165,7 +164,7 @@ export function Cardio() {
         <>
           {run.aimMin ? <p className="note">Aim for about {run.aimMin} min{run.aimM ? ` · ${formatDist(run.aimM, profile.units)}` : ''}.</p> : null}
           {clock.view ? (
-            <ClockFace clock={clock} onDone={finish} />
+            <ClockFace clock={clock} onPause={pause} onResume={resume} onDone={() => finish()} />
           ) : (
             <div className="clockface">
               <div className="phase">ELAPSED</div>
@@ -183,7 +182,7 @@ export function Cardio() {
               {loadChoices(profile, false).map(l => <button key={l.key} className={run.ruck === l.weight ? 'on' : ''} onClick={() => setRun({ ...run, ruck: l.weight })}>{l.weight} {profile.units}</button>)}
             </div>
           )}
-          {run.kind === 'hiit' && !clock.cfg && (
+          {run.kind === 'hiit' && !clock.cfg && !clock.startAt && (
             <div className="chips">
               <button onClick={() => clock.start({ ...clockFor('tabata', run.aimMin ?? 8), ready: 10 }, 'Tabata')}>Tabata</button>
               <button onClick={() => clock.start({ ...clockFor('emom', run.aimMin ?? 10), ready: 10 }, 'EMOM')}>EMOM</button>
@@ -201,19 +200,24 @@ export function Cardio() {
           )}
           <div className="dock">
             <Discard />
-            {run.pauseAt ? <button className="ghost" onClick={resume}>Resume</button> : <button className="ghost" onClick={pause}>Pause</button>}
+            {!clock.view && (run.pauseAt ? <button className="ghost" data-testid="session-pause" onClick={resume}>Resume</button> : <button className="ghost" data-testid="session-pause" onClick={pause}>Pause</button>)}
             <button className="primary" data-testid="finish-workout" onClick={() => finish()}>Finish</button>
           </div>
         </>
       )}
       {shortAsk != null && (
-        <ConfirmDialog
-          title="Save this short session?"
-          body={`This was only ${shortAsk} seconds. Save it as its own session?`}
-          confirmLabel="Save"
-          onCancel={() => { setShortAsk(null); setRun(null); clock.clear(); go({ name: 'train' }); }}
-          onConfirm={() => { setShortAsk(null); finish(true); }}
-        />
+        <>
+          <button className="backdrop" aria-label="Close" onClick={() => setShortAsk(null)} />
+          <div className="modal" role="dialog" aria-label="Save this short session?">
+            <h2>Save this short session?</h2>
+            <p className="note">This was only {shortAsk} seconds. Save it, keep going, or throw it out.</p>
+            <div className="actions">
+              <button className="ghost" data-testid="resume-short" onClick={() => setShortAsk(null)}>Resume</button>
+              <button className="ghost" data-testid="discard-short" onClick={() => { setShortAsk(null); setRun(null); clock.clear(); go({ name: 'train' }); }}>Discard</button>
+              <button className="primary" data-testid="confirm-yes" onClick={() => { setShortAsk(null); finish(true); }}>Save</button>
+            </div>
+          </div>
+        </>
       )}
     </div>
   );

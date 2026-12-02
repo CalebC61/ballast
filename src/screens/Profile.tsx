@@ -6,7 +6,7 @@ import { IconBack, Mark } from '../icons';
 import { csvEscape, levelFromXp, totalXp, trainedDays } from '../plan';
 import { writeSettings } from '../settings';
 import { TIMING } from '../timing';
-import { TYPE_CHOICES, defaultTrainingDays, preferredTypesOf, regenerateRemaining, settingsKey, trainingDaysOf } from '../week';
+import { TYPE_CHOICES, defaultTrainingDays, loggedDates, preferredTypesOf, regenerateRemaining, settingsKey, trainingDaysOf } from '../week';
 import { blankProfile, download, newId, today as todayDate } from '../today';
 import { ConfirmDialog, Sheet } from '../ui';
 
@@ -63,7 +63,9 @@ export function Profile() {
   const backedUp = backupStamp(readMeta(), localStorage.getItem(AUTO_KEY));
   const initial = (profile.name || 'Y').slice(0, 1).toUpperCase();
   const lvl = levelFromXp(totalXp(state));
-  const week = trainedDays(state, todayDate());
+  const done = loggedDates(state);
+  const plannedDone = plan?.days.filter(d => !d.rest && done.has(d.date)).length ?? trainedDays(state, todayDate());
+  const plannedGoal = plan?.days.filter(d => !d.rest).length || profile.daysPerWeek;
   return (
     <div>
       <div className="top"><h1>Profile</h1></div>
@@ -76,7 +78,7 @@ export function Profile() {
           </div>
         </div>
         <div className="stats" style={{ marginTop: 12 }}>
-          <div className="stat"><span>This week</span><b>{week}/{profile.daysPerWeek}</b></div>
+          <div className="stat"><span>This week</span><b>{plannedDone}/{plannedGoal}</b></div>
           <div className="stat"><span>Bags</span><b>{profile.bags.length}</b></div>
           <div className="stat"><span>Bells</span><b data-testid="kb-bag-count">{profile.kettlebells.length + (profile.kbSandbags ?? []).length}</b></div>
         </div>
@@ -178,7 +180,7 @@ export function ProgramCards({ onUse }: { onUse: (patch: Partial<Profile>) => vo
             <p><b>Who it's for.</b> {prog.who}</p>
             <p><b>Days.</b> {prog.daysPerWeek} a week, for {prog.weeks} weeks.</p>
             <p><b>Week.</b> {prog.split}</p>
-            <p><b>Formats.</b> {(prog.formats ?? []).join(', ')}</p>
+            <p><b>Formats.</b> {(prog.formats ?? []).map(id => TYPE_CHOICES.find(t => t.id === id)?.label ?? id).join(', ')}</p>
             <p><b>Progression.</b> {prog.progression}</p>
             <p><b>Deload.</b> {prog.deloadNote}</p>
             <button className="primary" data-testid="use-program" onClick={() => {
@@ -204,7 +206,7 @@ function Training() {
     const affects = Object.keys(patch).some(k => PROGRAMMING.has(k));
     if (affects && week) {
       setWeek(regenerateRemaining(week, DATA, next, state, todayDate()));
-      toast({ text: 'Your plan was updated' });
+      toast({ text: patch.programId ? 'Your plan was updated. Open days were rebuilt at 50 minutes.' : 'Your plan was updated' });
     } else toast({ text: 'Saved' });
   };
   const switchUnits = (u: 'lb' | 'kg') => {

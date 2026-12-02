@@ -49,7 +49,7 @@ function leadNames(session: Session) {
 /** One line a coach would say out loud. It names this workout, not a stock sentence. */
 export function coachNote(session: Session, state?: AppState): string {
   const lead = leadNames(session);
-  const yesterday = state?.log.some(l => l.kind === 'session' && daysBetween(l.date, session.date) === 1 && lowerHeavy(l.session));
+  const yesterday = state?.log.some(l => l.kind === 'session' && !String(l.id).startsWith('plan-') && daysBetween(l.date, session.date) === 1 && lowerHeavy(l.session));
   if (session.reasons.includes('LEGS_EASY') || yesterday) return `${lead}: lighter legs after yesterday's squats.`;
   if (session.reasons.includes('BEAT_UP')) return `${lead}: easier today because you are beat up.`;
   if (session.reasons.includes('FRESH')) return `${lead}: you are fresh, so this can be a notch heavier.`;

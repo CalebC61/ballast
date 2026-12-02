@@ -59,7 +59,7 @@ export function Library() {
               <div><b>{w.name}</b><div className="small muted">{w.exerciseIds.length} exercises</div></div>
             </button>
           ))}
-          {(state.workouts ?? []).length === 0 && <div className="empty">Save a workout as a favourite, or build one from scratch.</div>}
+          {(state.workouts ?? []).length === 0 && <div className="empty">No saved workouts yet. <button className="linkish" onClick={() => go({ name: 'manual' })}>Build one</button></div>}
         </>
       )}
       {route.name === 'library' && route.sheet && (

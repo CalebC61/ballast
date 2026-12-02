@@ -515,6 +515,17 @@ test('docks stay at the bottom and sheets open in view', async ({ page }) => {
   await inView(page.getByTestId('sheet'), false);
 });
 
+test('a short interval can be resumed instead of discarded', async ({ page }) => {
+  await page.getByTestId('fab-add').click();
+  await page.getByRole('button', { name: /Intervals/ }).click();
+  await page.getByTestId('start-workout').click();
+  await page.getByTestId('finish-workout').click();
+  await expect(page.getByRole('dialog', { name: 'Save this short session?' })).toBeVisible();
+  await page.getByTestId('resume-short').click();
+  await expect(page.getByTestId('finish-workout')).toBeVisible();
+  await expect(page.getByTestId('fab-add')).toHaveCount(0);
+});
+
 test('the workout is still there after a reload', async ({ page }) => {
   await page.locator('[data-type="strength"]').first().click();
   await page.getByTestId('start-workout').click();

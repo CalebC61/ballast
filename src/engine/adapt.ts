@@ -50,8 +50,9 @@ export function adapt(d: Data, p: Profile, st: AppState, s: Session, results: It
         cur.weight = step.weight;
         cur.lastEli = eli(ex, heavier.weight, p.bodyweight, heavier.handles, d.factors);
       }
+    } else if (rating === 'hard') {
+      cur.reps = [...target];
     } else {
-      // Hard or Right-below-top: rep ladder, one more rep on the lowest set (capped at top of range)
       const reps = [...target]; let iMin = 0; reps.forEach((x, i) => { if (x < reps[iMin]) iMin = i; });
       if (reps[iMin] < hi) reps[iMin]++; cur.reps = reps;
     }
@@ -83,7 +84,7 @@ export function weeklyAdjust(st: AppState, date: string): AppState {
   const ws = weekStart(date); const prevWs = addDays(ws, -7);
   const res = st.log.filter(l => l.kind === 'session' && l.date >= prevWs && l.date < ws).flatMap(l => l.results ?? []);
   if (!res.length) return st;
-  const hard = res.filter(r => (r.rating ?? 'hard') === 'hard').length, easy = res.filter(r => r.rating === 'easy').length;
+  const hard = res.filter(r => r.rating === 'hard').length, easy = res.filter(r => r.rating === 'easy').length;
   const adj = hard > res.length / 2 ? -1 : easy > res.length / 2 ? 1 : 0;
   return { ...st, weekSetAdj: adj, weekAdjFor: ws };
 }

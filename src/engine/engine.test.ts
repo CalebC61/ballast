@@ -93,9 +93,9 @@ describe('progression (adapt)', () => {
   const acc = base.items.find(i => !i.anchor && i.dose === 'reps' && i.load)!;
   const one = (rating: any, repsDone?: number[], pain?: string) => adapt(d, p, empty(), base, [{ exerciseId: acc.exerciseId, ladder: acc.ladder, repsDone: repsDone ?? acc.reps, rating, pain }]);
   const lad = d.ladders.find(l => l.id === acc.ladder)!; const rung0 = lad.rungs.indexOf(acc.exerciseId);
-  it('Hard: same rung, one more rep on one set', () => {
+  it('Hard: same rung, no extra rep', () => {
     const st = one('hard'); expect(st.patterns[acc.ladder].rung).toBe(rung0);
-    expect(st.patterns[acc.ladder].reps.reduce((a, b) => a + b)).toBe(acc.reps.reduce((a, b) => a + b) + 1);
+    expect(st.patterns[acc.ladder].reps.reduce((a, b) => a + b)).toBe(acc.reps.reduce((a, b) => a + b));
   });
   it('unrated counts as Right', () => {
     expect(one(undefined).patterns[acc.ladder]).toEqual(one('right').patterns[acc.ladder]);

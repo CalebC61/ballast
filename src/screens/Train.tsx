@@ -196,7 +196,7 @@ export function Train() {
               }}
               onClick={e => { if ((e.target as HTMLElement).closest('.tilemenu, .startbtn') || (e.currentTarget as HTMLDivElement).dataset.moved || d.rest) return; openDay(d); }}>
               <div className="hero-media" style={clip ? { backgroundImage: `url(${thumbUrl(clip.id)})` } : undefined}>
-                <span className="badge">{logged ? 'DONE' : d.rest ? 'REST' : d.date === date ? 'TODAY' : typeLabel(d.type).toUpperCase()}</span>
+                <span className="badge">{logged ? 'DONE' : d.rest ? 'REST' : d.date < date ? 'MISSED' : d.date === date ? 'TODAY' : typeLabel(d.type).toUpperCase()}</span>
                 {!d.rest && (logged || !started) && (
                   <button className="tilemenu" data-testid={`day-menu-${d.date}`} aria-label="Workout options" onClick={e => { e.stopPropagation(); setDayMenu(d.date); }}><IconDots /></button>
                 )}
@@ -249,10 +249,10 @@ export function Train() {
             return (
               <div key={d.date} className="opt" data-testid={locked ? `reorder-locked-${d.date}` : `reorder-${d.date}`}>
                 <span className="mid"><b>{DAY[d.weekday]}</b><span className="small muted">{locked ? 'Finished' : d.session?.dayName ?? typeLabel(d.type)}</span></span>
-                {!locked && (
+                {!locked && d.date >= date && (
                   <span className="row">
-                    <button className="iconbtn" data-testid={`move-up-${d.date}`} aria-label={`Move ${d.date} earlier`} onClick={() => { const next = moveOpenDay(week, d.date, -1, doneSet); setWeek(next.week); if (next.warning) toast({ text: next.warning }); }}>↑</button>
-                    <button className="iconbtn" data-testid={`move-down-${d.date}`} aria-label={`Move ${d.date} later`} onClick={() => { const next = moveOpenDay(week, d.date, 1, doneSet); setWeek(next.week); if (next.warning) toast({ text: next.warning }); }}>↓</button>
+                    <button className="iconbtn" data-testid={`move-up-${d.date}`} aria-label={`Move ${DAY[d.weekday]} earlier`} onClick={() => { const next = moveOpenDay(week, d.date, -1, doneSet); setWeek(next.week); if (next.warning) toast({ text: next.warning }); }}>↑</button>
+                    <button className="iconbtn" data-testid={`move-down-${d.date}`} aria-label={`Move ${DAY[d.weekday]} later`} onClick={() => { const next = moveOpenDay(week, d.date, 1, doneSet); setWeek(next.week); if (next.warning) toast({ text: next.warning }); }}>↓</button>
                   </span>
                 )}
               </div>
@@ -304,7 +304,7 @@ export function Train() {
               </button>
               <button className="opt" data-testid="skip-workout" onClick={() => { if (week) setWeek(skipDay(week, DATA, profile, state, menuDay.date)); setDayMenu(null); toast({ text: 'Moved on' }); }}>
                 <span className="opticon" aria-hidden>→</span>
-                <span className="mid"><b>Skip</b><span className="small muted">Move on to the following workout.</span></span>
+                <span className="mid"><b>Skip</b><span className="small muted">Leave this day and bring the next workout forward.</span></span>
                 <span aria-hidden>›</span>
               </button>
               <button className="opt" data-testid="duration-workout" onClick={() => setDurationFor(menuDay.date)}>

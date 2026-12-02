@@ -132,7 +132,7 @@ export function clockView(c: ClockCfg, elapsed: number, rounds = 0): ClockView {
     sub: `${work ? 'WORK' : 'Rest'} · round ${Math.min(i + 1, R)} of ${R}`,
     phaseLabel: done ? 'DONE' : work ? 'WORK' : 'REST',
     phase: done ? 'done' : `${i}${work ? 'w' : 'r'}-${sec <= 3 ? sec : 'run'}`,
-    done, resting: !work && !done, total, overall: overallLeft,
+    done, resting: !work && !done, total, overall: `Round ${Math.min(i + 1, R)} of ${R}`,
     exercise: names.length ? names[i % names.length] : '',
     cue: done ? 'done' : sec <= 3 && sec >= 1 ? `tick-${sec}` : '',
     round: Math.min(i + 1, R), roundCount: R,

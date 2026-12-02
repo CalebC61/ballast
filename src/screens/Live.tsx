@@ -5,7 +5,7 @@ import { Linked } from '../Linked';
 import { DATA, addDays, elapsedSeconds, exById, fmtClock, fmtDown, metconScore, type BlockExercise, type WorkoutBlock } from '../engine';
 import { IconBack, IconCheck, IconHeart } from '../icons';
 import {
-  defaultMark, doseLine, findEx, firstWorkKey, friendlyDate, historyFor, kcalFor, lighterLoad, loadChoices, nextAfterLog, prescribe, recommendations, removeAt, removeSetAt, replaceAt, sessionParts, setBlockRest, setExerciseLoad, setExerciseWeight, setKey, setSetReps, setSets, showsSetChips, tally, weekday,
+  defaultMark, doseLine, findEx, firstWorkKey, friendlyDate, historyFor, kcalFor, loadChoices, nextAfterLog, prescribe, recommendations, removeAt, removeSetAt, replaceAt, sessionParts, setBlockRest, setExerciseLoad, setExerciseWeight, setKey, setSetReps, setSets, showsSetChips, tally, warmLoad, weekday,
   type SetMark,
 } from '../plan';
 import { swipeCommit } from '../touch';
@@ -86,7 +86,10 @@ export function Active() {
   const sessionPaused = !!today.sessionPauseAt;
   const stats = tally(session, today.marks);
   const kcal = kcalFor(elapsed / 60, profile.bodyweight, profile.units, 'strength');
-  const left = stats.planned - stats.logged;
+  const finisherBlock = session.blocks.find(b => b.kind === 'finisher');
+  const finisherIdle = !!finisherBlock && !clock.startAt;
+  const stillWarm = current?.kind === 'warmup';
+  const left = (stats.planned - stats.logged) + (finisherIdle ? 1 : 0) + (stillWarm ? 1 : 0);
 
   function open(block: WorkoutBlock, ei: number) {
     const idx = parts.findIndex(p => p.blocks.some(b => b.block.id === block.id));
@@ -193,8 +196,8 @@ export function Active() {
         <>
           <button className="backdrop" aria-label="Close" onClick={() => go({ name: 'active' })} />
           <div className="modal" role="dialog">
-            <h2>Unfinished sets</h2>
-            <p className="note">{left} set{left === 1 ? '' : 's'} {left === 1 ? 'is' : 'are'} still empty. Unfinished sets will be discarded. Save the sets you logged?</p>
+            <h2>{finisherIdle ? 'Finisher not started' : 'Unfinished sets'}</h2>
+            <p className="note">{finisherIdle ? 'The finisher has not started. Save the sets you logged, or go back and start it.' : `${left} set${left === 1 ? '' : 's'} ${left === 1 ? 'is' : 'are'} still empty. Unfinished sets will be discarded. Save the sets you logged?`}</p>
             <div className="actions">
               <button className="ghost" onClick={() => go({ name: 'active' })}>Cancel</button>
               <button className="primary" onClick={() => go({ name: 'save' })}>Finish</button>
@@ -250,6 +253,7 @@ export function Logging() {
   const now = useNow(true);
   const session = today?.session;
   const [showWarm, setShowWarm] = useState(false);
+  useEffect(() => { setShowWarm(false); }, [today?.openKey]);
   const [videoOpen, setVideoOpen] = useState(false);
   const [showHist, setShowHist] = useState(false);
   const [loadsOpen, setLoadsOpen] = useState(route.name === 'logging' && route.focus === 'loads');
@@ -289,7 +293,7 @@ export function Logging() {
     } else {
       const step = profile.units === 'kg' ? 1 : 5;
       const weight = Math.max(0, prev.weight + dir * step);
-      setToday(t => t ? { ...t, marks: { ...t.marks, [k]: { ...readMark(t, ex, block.id, ei, i), weight } }, session: setExerciseWeight(t.session, bi, ei, weight) } : t);
+      setToday(t => t ? { ...t, marks: { ...t.marks, [k]: { ...readMark(t, ex, block.id, ei, i), weight } }, session: setExerciseWeight(t.session, bi, ei, weight, i) } : t);
     }
   }
   function logIndex(index: number) {
@@ -338,8 +342,8 @@ export function Logging() {
       }
       const step = nextAfterLog(block.exercises.length, ei, last, block.exercises.map(e => e.sets));
       const warm = block.kind === 'warmup';
-      const rest = block.restSec ?? profile.restAccessory ?? 90;
-      const next = {
+      const rest = block.restSec ?? (block.kind === 'main' ? profile.restCompound ?? 120 : profile.restAccessory ?? 90);
+      const next = handoff({
         ...t,
         startedAt: t.startedAt ?? Date.now(),
         marks: marksNext,
@@ -347,8 +351,9 @@ export function Logging() {
         restUntil: !warm && step.rest ? Date.now() + rest * 1000 : t.restUntil,
         restFor: !warm && step.rest ? ex.name : t.restFor,
         restHandoff: false,
-      };
-      return warm ? next : handoff(next, block.id);
+      }, block.id);
+      if (next.restHandoff) queueMicrotask(() => go({ name: 'active' }));
+      return next;
     });
   }
   function dropSet(index: number) {
@@ -376,7 +381,6 @@ export function Logging() {
   const restSec = block.restSec ?? (block.kind === 'main' ? profile.restCompound ?? 120 : 90);
   const pair = editable && block.exercises.length > 1;
   const tag = (n: number) => block.exercises[n]?.tag || `A${n + 1}`;
-  const light = lighterLoad(profile, !!lib?.needsHandles, ex.load?.weight ?? 0);
   const editing = edit ? marks[edit.i] : undefined;
   const clip = moveClip(ex.exerciseId);
   return (
@@ -430,11 +434,11 @@ export function Logging() {
           {showWarm && (
             <div className="card" data-testid="warmup-sets">
               <p className="small muted">Easy passes. They are not saved as working sets.</p>
-              {(light ? [0.6, 0.8] : [0, 0]).map((p, i) => {
+              {[0, 1].map(i => {
                 const key = `warm:${ex.exerciseId}:${i}`;
                 const on = !!today.marks?.[key]?.logged;
                 const reps = Math.max(1, Math.round((ex.reps[0] ?? 8) * 0.6));
-                const weight = light ? Math.max(1, Math.round(light.weight * (p || 0.6))) : 0;
+                const weight = warmLoad(loadChoices(profile, !!lib?.needsHandles).map(l => l.weight), ex.load?.weight ?? 0, i);
                 return (
                   <button key={i} type="button" className={`srow ${on ? 'done' : ''}`} data-testid="warmup-set" onClick={() => setToday(t => t ? { ...t, marks: { ...t.marks, [key]: { reps, weight, logged: !on } } } : t)}>
                     <span className="snum">{on ? <IconCheck /> : i + 1}</span>

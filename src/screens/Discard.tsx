@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '../ctx';
 import { discardInProgress, discardWorkout } from '../preview';
 
@@ -6,6 +6,12 @@ import { discardInProgress, discardWorkout } from '../preview';
 export function Discard({ label = 'Discard' }: { label?: string }) {
   const { state, today, setToday, setRun, setWeek, go, clock } = useApp();
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
   function confirm() {
     const cleared = discardWorkout(state);
     const next = discardInProgress(today, null);

@@ -1,6 +1,6 @@
 import { cardioDose } from './crosstalk';
-import { DATA, addDays, buildSession, daysBetween, exById, hashSeed, isEligible, rng, weekStart, type AppState, type Data, type Exercise, type Profile, type Session, type SessionCode } from './engine';
-import { coachProblems, legStreak, lowerHeavy, settleSession } from './engine/coach';
+import { DATA, addDays, applyBlockBoundary, buildSession, daysBetween, exById, hashSeed, isEligible, rng, weekStart, weeklyAdjust, type AppState, type Data, type Exercise, type Profile, type Session, type SessionCode } from './engine';
+import { coachNote, coachProblems, legStreak, lowerHeavy, settleSession } from './engine/coach';
 import { sessionMuscles } from './plan';
 import { scheduledDeload } from './engine/deload';
 import { getProgram } from './engine/program';
@@ -87,7 +87,14 @@ function daySession(d: Data, p: Profile, st: AppState, date: string, type: strin
   }
 }
 
+/** The state a new week is built from: last week's effort, then a block boundary. */
+export function planningState(d: Data, p: Profile, state: AppState, anyDate: string) {
+  return weeklyAdjust(applyBlockBoundary(d, p, state, anyDate), anyDate);
+}
+
 export function buildWeek(d: Data, p: Profile, state: AppState, anyDate: string): WeekPlan {
+  const planned = planningState(d, p, state, anyDate);
+  state = planned;
   const start = weekStart(anyDate);
   const train = trainingDaysOf(p).slice(0, 6);
   const baseMinutes = Math.min(90, Math.max(20, p.sessionMinutes || TIMING.defaultMinutes));
@@ -121,7 +128,7 @@ export function buildWeek(d: Data, p: Profile, state: AppState, anyDate: string)
 
 /** A planned day is done when a real session was saved that day. A short or ad-hoc cardio log does not close it. */
 export function loggedDates(state: AppState) {
-  return new Set(state.log.filter(l => l.kind === 'session' && (l.seconds == null || l.seconds >= 60)).map(l => l.date.slice(0, 10)));
+  return new Set(state.log.filter(l => l.kind === 'session' && l.finisherScore !== 'Unfinished' && (l.seconds == null || l.seconds >= 60)).map(l => l.date.slice(0, 10)));
 }
 
 /** New settings rebuild open days. Days that already have a log stay as they were. */
@@ -281,6 +288,7 @@ export function regenerateDay(week: WeekPlan, d: Data, p: Profile, state: AppSta
         if (legWarning(trial)) continue;
         if (!fallback) fallback = session;
         if (coachProblems(session).length > beforeProblems) continue;
+        session.why = coachNote(session, state);
         return { ...day, session };
       }
       return fallback ? { ...day, session: fallback } : day;

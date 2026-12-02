@@ -154,7 +154,13 @@ function BackupPrompt() {
     const now = Date.now();
     return shouldPromptBackup(meta.lastBackupAt, now, state.log.length > 0) && !(meta.snoozeUntil && now < meta.snoozeUntil);
   });
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') later(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+  if (!open || today?.startedAt || run) return null;
   function later() {
     writeMeta({ ...readMeta(), snoozeUntil: Date.now() + DAY_MS });
     setOpen(false);
